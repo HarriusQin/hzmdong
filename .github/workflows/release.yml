@@ -140,14 +140,27 @@ jobs:
           DRAFT="${DRAFT_INPUT:-true}"
           mapfile -t FILES < <(find dist -type f | sort)
           if [ "${#FILES[@]}" -eq 0 ]; then echo "no bundle files found"; exit 1; fi
+          # GitHub Releases 只接受 ASCII 资源名，把中文产品名替换为 hzmdong 再上传
+          UPLOAD_DIR="$(mktemp -d)"
+          for f in "${FILES[@]}"; do
+            name="$(basename "$f")"
+            ascii="${name//一颗小冻_/hzmdong_}"
+            ascii="${ascii//一颗小冻/hzmdong}"
+            if ! printf '%s' "$ascii" | LC_ALL=C grep -q '^[A-Za-z0-9._-]*$'; then
+              echo "non-ASCII asset name: $ascii"
+              exit 1
+            fi
+            cp "$f" "$UPLOAD_DIR/$ascii"
+          done
+          mapfile -t FILES < <(find "$UPLOAD_DIR" -type f | sort)
           printf '%s\n' "${FILES[@]}"
           NOTES_FILE="$(mktemp)"
           cat > "$NOTES_FILE" <<'NOTES'
           ## 一颗小冻 · 桌面版安装包（Tauri 2）
 
-          - **macOS**：`*_aarch64.dmg`（Apple Silicon）/ `*_x64.dmg`（Intel）。构建未做开发者签名与公证，首次打开若被 Gatekeeper 拦截，请右键 → 打开，或执行 `xattr -cr "/Applications/一颗小冻.app"`。
-          - **Linux**：`*.deb`（`sudo apt install ./xxx.deb`）与 `*.AppImage`（`chmod +x` 后运行）。
-          - **Windows**：`*-setup.exe`（NSIS 安装器）与 `*.msi`（需要系统自带或安装 WebView2）。
+          - **macOS**：`hzmdong_*_aarch64.dmg`（Apple Silicon）/ `hzmdong_*_x64.dmg`（Intel）。构建未做开发者签名与公证，首次打开若被 Gatekeeper 拦截，请右键 → 打开，或执行 `xattr -cr "/Applications/一颗小冻.app"`。
+          - **Linux**：`hzmdong_*.deb`（`sudo apt install ./xxx.deb`）与 `hzmdong_*.AppImage`（`chmod +x` 后运行）。
+          - **Windows**：`hzmdong_*-setup.exe`（NSIS 安装器）与 `hzmdong_*.msi`（需要系统自带或安装 WebView2）。
 
           说明：上游仓库未提供 LICENSE，安装包仅供个人自用；对外分发前需先取得原作者许可。
           NOTES
