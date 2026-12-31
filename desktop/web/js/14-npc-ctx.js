@@ -18,6 +18,7 @@ const NpcCtx = (() => {
       wet: !!room.wet,
       night: bedtime(g, now),
       study: g.study ? Object.freeze({ start: g.study.start, rest: !!g.study.rest }) : null,
+      favorites: Object.freeze((g.favorites || []).slice()),
       dishes: Object.freeze(list),
     });
   }
@@ -36,6 +37,13 @@ const NpcCtx = (() => {
       running: room.running,
       volley: !!room.volley,
       refusing: !!g.refuses,
+      nextAct: pet.nextAct,
+      nextTalk: pet.nextTalk,
+      nextBlink: pet.nextBlink,
+      listenUntil: pet.listenUntil,
+      untilWake: pet.untilWake,
+      napUntil: g.napUntil || 0,
+      restedUntil: g.restedUntil || 0,
     });
   }
 
@@ -44,6 +52,7 @@ const NpcCtx = (() => {
       panel: panel || '',
       dragging: !!drag,
       dragKind: drag ? drag.k : null,
+      dragMoved: !!(drag && drag.moved),
       carry: carry || null,
       away: !!away,
       zoom,

@@ -239,21 +239,10 @@ function getFood(k){
  else if(k==='baked'){g.oven='';g.bake=0}
  delete g.foods[k];dropLayout(k);carry=null;return food
 }
-function mouth(food,served){
- if(!live()||!food)return
- eat(g,now,food);wake();stopActivity();room.curious=t+3900;pet.lines=0;sound('plop');
- flare(pet.x,pet.y-8,['water','juice','milk'].includes(food)?'bubble':'crumb',6)
- if(!['water','juice','milk'].includes(food))care(g,now,served?'plate':'hand')
- if(ill(g,now)){
-  pet.move=null;g.illPos=[pet.x,pet.y];pet.at='still';pet.jump=pet.smile=0
- }else if(!listening()){pet.at='rest';pet.move=null;happy()}
- // Only a consumed meal from a real plate counts. Placing or lifting it does not.
- if(served&&makePeace(g))celebratePeace()
- save(g)
-}
 function feed(k){
  if(!live()||away||pet.hidden||g.heatAt||!edible(k))return
- mouth(getFood(k),false)
+ const food=getFood(k)
+ if(food)Npc.stimulus('pet:ate',{food,served:false})
 }
 function serve(k,which){
  const p=g[which]
@@ -269,7 +258,7 @@ function eatPlate(which){
  const food=p.food
  p.food='';p.dirty=true;p.served=0
  if(carry===which)carry=null
- room.mealMove=false;mouth(food,true)
+ room.mealMove=false;Npc.stimulus('pet:ate',{food,served:true})
 }
 function cupboardTap(){
  room.cab=room.cab<0?3:-1;g.dishDrawerOpen=room.cab===3
@@ -370,7 +359,7 @@ function glassDrop(x,y,onPet,target){
   if(cup.sink&&room.tap)faucet(false)
   cup.sink=cup.full=false
   parkBy('glass',pet.x,pet.y)
-  mouth('water',false);return
+  Npc.stimulus('pet:ate',{food:'water',served:false});return
  }else if(onPet){
   if(cup.sink)faucet(false)
   cup.sink=false;parkBy('glass',pet.x,pet.y);sound('tap')
@@ -544,35 +533,7 @@ function putDown(k,x,y,fly=false,gesture=null){
  }
  if(k==='glass'){glassDrop(x,y,onPet,target);return}
  if(isDish(k)){dishDrop(k,x,y,onPet,target);return}
- if(k==='pet'){
-  if(!live())return
-  if(g.refuses&&tuckedIn())wake()
-  if(g.refuses){runOff();return}
-  if(g.heatAt)panOff()
-  if(isDish(over)&&g[over].food){
-   let p=g[over]
-   if(p.surface==='desk')moveHome('chair',...place('chair'))
-   else moveHome('rest',...clampBall(x+30,max(y+8,260)))
-   eatPlate(over);return
-  }
-  if(['pan','skillet'].includes(target)&&!g.pan&&!g.layout.pan){if(listening())pet.at='rest';if(!bothered())onPan();return}
-  if(rearGap(x,y)&&target!=='pillow'&&target!=='letter'){
-   const p=besideNest('pet');if(p)moveHome('rest',p[0],p[1])
-   return
-  }
-  let destination=['tub','duck','shower'].includes(target)?'bath':['bed','pillow','letter'].includes(target)?'sleep':
-   target==='chair'?'listen':target==='sketch'?'draw':target==='fridge'&&!ill(g,now)?'fridge':['rug','floor','porch','flowers','ball','mat'].includes(target)?'rest':''
-  if(destination){
-   if(dist(pet.x,pet.y-12,x,y)>8&&bothered())return
-   if(destination==='rest'){
-    const pos=moveSpot('pet',x,y,{target})
-    if(pos?.[2]==='floor'){x=pos[0];y=pos[1]}
-    else if(target==='floor'||target==='porch')return
-   }
-   moveHome(destination,x,y)
-  }else sound('tap')
-  return
- }
+ if(k==='pet'){Npc.stimulus('player:drop-pet',{x,y,over,target});return}
  if(k==='paper'){openPaper();return}
  if(k==='letter'){if(availableLetter()){show('seal');sound('rustle')}return}
  if(edible(k)){
@@ -684,14 +645,8 @@ function press(k,x,y){
   if(g[k].where==='sink'&&g[k].dirty&&room.tap){faucet(false);sound('tap');break}
   carry=k;sound('dish');break
  case 'pet':
-  if(listening()){finishListen();return}
-  if(tuckedIn()){wake();pet.blink=t+125;room.fluff=t+500;sound('rustle');break}
-  if(g.heatAt){panOff();sound('tap');break}
-  if(room.wet&&pet.at==='bath'){wash(false);sound('tap');break}
-  if(g.refuses){runOff();break}
-  if(ill(g,now)){sound('tap');flare(pet.x,pet.y-18,'steam',2);break}
-  wake();if(pet.move){pet.move=null;pet.at='rest';room.mealMove=false}
-  happy();talk();break
+  Npc.stimulus('player:tap-pet',{})
+  return
  case 'lamp':case 'lights':g.lamp=!g.lamp;sound('tap');break
  case 'calendar':room.cal=t+540;show('calendar');sound('rustle');break
  case 'timer':toggleStudy();break
@@ -720,14 +675,9 @@ function press(k,x,y){
   else {g.canvas={progress:0}}
   sound('rustle');break
  case 'pen':openPaper();break
- case 'ball':{
-  if(room.volley){restBall(...ballPos());room.volley=null;sound('tap')}
-  else if(free()&&!pet.hidden&&!listening()&&!g.refuses&&pet.at!=='sleep'&&!pet.move){
-   const from=ballPos()
-   launchBall(from,[pet.x,pet.y-7],true,from)
-  }else {const [a,b]=ballPos();launchBall([a,b],clampBall(a>245?a-30:a+30,b+4))}
+ case 'ball':
+  Npc.stimulus('player:throw-ball',{})
   break
- }
  case 'duck':case 'tub':case 'shower':wash();break
  case 'oven':ovenTap();break
  case 'soap':

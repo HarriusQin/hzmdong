@@ -75,6 +75,7 @@ window.addEventListener('pageshow',e=>{if(e.persisted)syncHouse(initial())})
 window.addEventListener('resize',sizeGame);window.visualViewport?.addEventListener('resize',sizeGame)
 window.visualViewport?.addEventListener('scroll',sizeGame);
 document.addEventListener('keydown',ev=>{if(ev.key==='Escape'){if(!panel&&miniKinds.includes(away)){backHome();return}cancelNameGesture();if(panel==='fridge')tapFridge();else if(panel==='paper')leaveLetter();else if(panel!=='name')show('');carry=null;if(zoom!==1)changeZoom(1,0,0)}})
+Modules.boot();
 sizeGame()
 reconcileFixtures()
 if(g.layout.ball&&(!g.surfaces.ball||zoneOf('ball')==='floor'&&!balconyClear('ball',...g.layout.ball,8)))restBall(...g.layout.ball)

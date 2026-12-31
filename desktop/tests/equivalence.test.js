@@ -256,3 +256,381 @@ test('fuzz: seeded random player events stay identical for 6 minutes across seed
     assert.ok(info.stats.completed > 0);
   }
 });
+
+// ---------------------------------------------------------------------------
+// Branches migrated from the legacy routine() into kernel rules (web/js/mods/*).
+// Each scenario pins one rule to the baseline tick-for-tick.
+
+test('modules: all rule modules booted and rules registered in legacy routine order', () => {
+  const game = createGame('web', { seed: 1 });
+  const mods = JSON.parse(game.run('JSON.stringify(Modules.list())')).map(m => m.id);
+  assert.deepStrictEqual(mods, [
+    'legacy-world', 'npc-core', 'pet-core', 'pet-meal', 'pet-ball',
+    'pet-activity', 'pet-sleep', 'pet-listen', 'pet-idle', 'pet-eat', 'pet-touch',
+  ]);
+  const info = JSON.parse(game.run('JSON.stringify(Npc.inspect())'));
+  assert.deepStrictEqual(info.systems, [
+    'ball-landing', 'ambient-blink', 'motion', 'activity-progress', 'ambient-talk',
+  ]);
+  assert.deepStrictEqual(info.behaviors, [
+    'awake-guard', 'drag-guard', 'listen', 'nap-tucked', 'ill-guard',
+    'fridge-hidden-guard', 'sleep-nest', 'meal-stale', 'meal-on-plate',
+    'walk-guard', 'busy-guard', 'bedtime', 'idle-gate', 'idle-pick',
+  ]);
+  assert.deepStrictEqual(info.reflexes, ['throw-ball', 'eat-reaction', 'tap-pet', 'drop-pet']);
+});
+
+test('ball: landing resolves as catch or rest exactly like baseline', () => {
+  for (const [name, volley] of [
+    ['catch', '{ start: t, from: [239, 273], to: [239, 266], back: [239, 273], catching: true, duration: 400, lift: 10 }'],
+    ['miss', '{ start: t, from: [200, 300], to: [400, 380], back: [200, 300], catching: true, duration: 400, lift: 10 }'],
+  ]) {
+    const snaps = {};
+    for (const mode of ['baseline', 'web']) {
+      const game = liveGame(mode, 42);
+      game.run(`room.volley = ${volley}; pet.jump = 0;`);
+      const out = [];
+      for (let i = 0; i < 3 * 60; i++) { game.step(1); out.push(game.snapshot()); }
+      snaps[mode] = out;
+      const sawJump = out.some(s => { const j = JSON.parse(s); return j.pet.jump > j.t; });
+      assert.strictEqual(sawJump, name === 'catch', `${name}: jump expectation`);
+      if (mode === 'web') assertKernelRan(game);
+    }
+    assertSame('ball ' + name, snaps.baseline, snaps.web);
+  }
+});
+
+test('activity: drawing finishes after 7400ms, same trace as baseline', () => {
+  const snaps = {};
+  for (const mode of ['baseline', 'web']) {
+    const game = liveGame(mode, 42);
+    game.run("activity('draw', true)");
+    const out = [];
+    for (let i = 0; i < 10 * 60; i++) { game.step(1); out.push(game.snapshot()); }
+    snaps[mode] = out;
+    const states = out.map(s => JSON.parse(s).pet.at);
+    assert.ok(states.includes('draw'));
+    const last = JSON.parse(out[out.length - 1]);
+    assert.strictEqual(last.pet.at, 'rest');
+    assert.strictEqual(last.room.running, '');
+    assert.ok(last.g.canvas.progress >= 1);
+  }
+  assertSame('activity-draw', snaps.baseline, snaps.web);
+});
+
+test('activity: toy play throws the ball after 750ms, same trace as baseline', () => {
+  const snaps = {};
+  for (const mode of ['baseline', 'web']) {
+    const game = liveGame(mode, 42);
+    game.run("flatLayout('ball', 239, 268, 'floor'); activity('toy', true)");
+    const out = [];
+    for (let i = 0; i < 8 * 60; i++) { game.step(1); out.push(game.snapshot()); }
+    snaps[mode] = out;
+    const last = JSON.parse(out[out.length - 1]);
+    assert.notDeepStrictEqual(last.g.layout.ball, [239, 268], 'ball should have been thrown');
+  }
+  assertSame('activity-toy', snaps.baseline, snaps.web);
+});
+
+test('listen: finishes on its timer and returns to the rug', () => {
+  const snaps = {};
+  for (const mode of ['baseline', 'web']) {
+    const game = liveGame(mode, 42);
+    game.run('seated(); pet.nextAct = t + 250; pet.listenUntil = now + 250;');
+    const out = [];
+    for (let i = 0; i < 3 * 60; i++) { game.step(1); out.push(game.snapshot()); }
+    snaps[mode] = out;
+    const states = out.map(s => JSON.parse(s).pet.at);
+    assert.strictEqual(states[0], 'listen');
+    assert.ok(states.includes('rug'));
+  }
+  assertSame('listen', snaps.baseline, snaps.web);
+});
+
+test('idle: hidden pet walks to the door when its timer expires', () => {
+  const snaps = {};
+  for (const mode of ['baseline', 'web']) {
+    const game = liveGame(mode, 42);
+    game.run("settle('fridge', true); pet.nextAct = t - 1;");
+    const out = [];
+    for (let i = 0; i < 3 * 60; i++) { game.step(1); out.push(game.snapshot()); }
+    snaps[mode] = out;
+    const first = JSON.parse(out[0]);
+    assert.strictEqual(first.pet.at, 'door');
+    assert.strictEqual(first.pet.hidden, false);
+  }
+  assertSame('hidden-door', snaps.baseline, snaps.web);
+});
+
+test('idle: pomodoro makes the pet sit at study', () => {
+  const snaps = {};
+  for (const mode of ['baseline', 'web']) {
+    const game = liveGame(mode, 42);
+    game.run('toggleStudy(); pet.nextAct = t - 1;');
+    const out = [];
+    for (let i = 0; i < 4 * 60; i++) { game.step(1); out.push(game.snapshot()); }
+    snaps[mode] = out;
+    assert.strictEqual(JSON.parse(out[0]).pet.at, 'study');
+  }
+  assertSame('study', snaps.baseline, snaps.web);
+});
+
+test('sleep: bedtime -> nap -> wake on time -> letter arrives', () => {
+  const snaps = {};
+  for (const mode of ['baseline', 'web']) {
+    const game = liveGame(mode, 42);
+    game.clock.wall = Date.UTC(2026, 5, 15, 23, 30, 0);
+    game.run('g.outbox = [{ sent: now - 1000, id: 0 }]; pet.nextAct = t - 1; save(g)');
+    const out = [];
+    for (let i = 0; i < 300; i++) { game.step(1); out.push(game.snapshot()); }
+    const mid = JSON.parse(out[out.length - 1]);
+    assert.strictEqual(mid.pet.at, 'sleep');
+    assert.ok(mid.g.napUntil > 0);
+    game.clock.wall += 31 * 60000;
+    for (let i = 0; i < 240; i++) { game.step(1); out.push(game.snapshot()); }
+    snaps[mode] = out;
+    const last = JSON.parse(out[out.length - 1]);
+    assert.strictEqual(last.g.napUntil, 0);
+    assert.strictEqual(last.g.letters.length, 1);
+    assert.strictEqual(last.pet.at, 'bed');
+  }
+  assertSame('sleep-cycle', snaps.baseline, snaps.web);
+});
+
+// ---------------------------------------------------------------------------
+// Player interactions migrated to stimuli + reflex scripts (pet:ate, player:tap-pet,
+// player:drop-pet, player:throw-ball). Same setup code drives both builds.
+
+test('interaction: feeding the pet matches baseline (hand, drink, cup, listening, egg)', () => {
+  const snaps = {};
+  for (const mode of ['baseline', 'web']) {
+    const game = liveGame(mode, 42);
+    const out = [];
+    const step = n => { for (let i = 0; i < n; i++) { game.step(1); out.push(game.snapshot()); } };
+    const state = () => JSON.parse(game.snapshot());
+
+    game.run("putDown('solid', pet.x, pet.y - 13, false, null)");   // 手上喂番茄
+    step(45);
+    let s = state();
+    assert.ok(s.g.meal > 0);
+    assert.strictEqual(s.g.habits.bare, 1);   // 手上喂：care(hand)
+    assert.strictEqual(s.pet.at, 'rest');
+
+    game.run("putDown('liquid', pet.x, pet.y - 13, false, null)");  // 喝牛奶/果汁
+    step(45);
+    s = state();
+    assert.ok(s.g.drink > 0);
+    assert.strictEqual(s.g.habits.bare, 1);   // 饮品不算手喂
+
+    game.run("g.tumbler.full = true; glassDrop(pet.x, pet.y - 10, true, 'pet')");  // 满杯喂水
+    step(45);
+    s = state();
+    assert.strictEqual(s.g.tumbler.full, false);
+    assert.ok(s.g.drink > 0);
+    assert.strictEqual(s.g.habits.bare, 1);
+
+    game.run('seated(); pet.nextAct = t + 60000; pet.listenUntil = now + 60000'); step(3);
+    game.run("feed('fruit')");                // 听书时喂：不打断
+    step(45);
+    s = state();
+    assert.strictEqual(s.pet.at, 'listen');
+    assert.strictEqual(s.g.habits.bare, 2);
+    game.run('finishListen()'); step(90);
+
+    game.run("putDown('egg0', pet.x, pet.y - 13, false, null)");    // 生蛋→生病→呆住
+    step(60);
+    s = state();
+    assert.ok(s.g.ill > 0);
+    assert.strictEqual(s.pet.at, 'still');
+
+    snaps[mode] = out;
+    if (mode === 'web') {
+      const info = assertKernelRan(game);
+      assert.ok(info.stats.stimuli >= 5, 'stimuli: ' + info.stats.stimuli);
+      assert.ok(info.reflexes.includes('eat-reaction'));
+    }
+  }
+  assertSame('feeding', snaps.baseline, snaps.web);
+});
+
+test('interaction: tapping the pet matches baseline in every state', () => {
+  const snaps = {};
+  for (const mode of ['baseline', 'web']) {
+    const game = liveGame(mode, 42);
+    const out = [];
+    const step = n => { for (let i = 0; i < n; i++) { game.step(1); out.push(game.snapshot()); } };
+    const state = () => JSON.parse(game.snapshot());
+    const tapPet = () => {
+      const p = JSON.parse(game.run('JSON.stringify([pet.x, pet.y])'));
+      game.clickRoom(p[0], p[1] - 14);
+    };
+
+    tapPet(); step(60);                          // 普通轻拍：开心 + 说话
+    assert.strictEqual(state().pet.at, 'rug');
+
+    game.run('seated(); pet.nextAct = t + 60000; pet.listenUntil = now + 60000'); step(3);
+    tapPet(); step(60);                          // 听书时轻拍：结束听书回垫子
+    assert.notStrictEqual(state().pet.at, 'listen');
+
+    game.run("pet.at = 'sleep'; pet.move = null; pet.x = 445; pet.y = 308; g.napUntil = now + 600000;"); step(3);
+    tapPet(); step(60);                          // 窝里轻拍：戳醒
+    assert.strictEqual(state().g.napUntil, 0);
+
+    game.run('g.heatAt = now; hot(true);'); step(2);
+    tapPet(); step(30);                          // 锅热：关火
+    assert.strictEqual(state().g.heatAt, 0);
+
+    game.run("room.wet = true; pet.at = 'bath'; pet.move = null; pet.x = 53; pet.y = 289;"); step(2);
+    tapPet(); step(30);                          // 洗澡：关水
+    assert.strictEqual(state().room.wet, false);
+
+    game.run('g.refuses = true; g.refusedAt = now; g.moves = [now];'); step(2);
+    game.run("press('pet',0,0)"); step(60);      // 闹别扭：跑开（命名后真实点击在 onDown 就会被 refusedTouch 拦下，这里直接走 press）
+    assert.strictEqual(state().g.refuses, true);
+    game.run('g.refuses = false; g.moves = []; delete g.refusedAt;'); step(2);
+
+    game.run('g.ill = now; g.until = now + 24 * 3600 * 1000;'); step(2);
+    tapPet(); step(30);                          // 生病：冒气，无状态变化
+    assert.ok(state().g.ill > 0);
+    game.run('g.ill = 0; g.until = 0;'); step(2);
+
+    game.run("settle('door');"); step(2);
+    tapPet(); step(60);                          // 走路途中：停下
+    assert.strictEqual(state().pet.move, null);
+
+    snaps[mode] = out;
+    if (mode === 'web') {
+      const info = assertKernelRan(game);
+      assert.ok(info.stats.stimuli >= 8, 'tap stimuli: ' + info.stats.stimuli);
+      assert.ok(info.reflexes.includes('tap-pet'));
+    }
+  }
+  assertSame('tap-pet states', snaps.baseline, snaps.web);
+});
+
+test('interaction: dropping the pet around the room matches baseline', () => {
+  const snaps = {};
+  for (const mode of ['baseline', 'web']) {
+    const game = liveGame(mode, 42);
+    const out = [];
+    const step = n => { for (let i = 0; i < n; i++) { game.step(1); out.push(game.snapshot()); } };
+    const state = () => JSON.parse(game.snapshot());
+    const drop = (x, y) => { game.run(`putDown('pet', ${x}, ${y}, false, null)`); };
+
+    drop(239, 273); step(60);                    // 放回垫子
+    assert.strictEqual(state().pet.at, 'rest');
+
+    game.run("(()=>{const [cx,cy]=place('chair');putDown('pet',cx,cy,false,null)})()"); step(60);
+    assert.strictEqual(state().pet.at, 'listen');   // 椅子→听书
+
+    drop(53, 289); step(60);                     // 浴缸→洗澡位
+    assert.strictEqual(state().pet.at, 'bath');
+
+    drop(445, 308); step(60);                    // 床→窝
+    assert.strictEqual(state().pet.at, 'sleep');
+    assert.ok(state().g.napUntil > 0);
+
+    drop(190, 380); step(60);                    // 画板→画画
+    assert.strictEqual(state().pet.at, 'draw');
+
+    drop(94, 198); step(60);                     // 冰箱→躲进去
+    assert.strictEqual(state().pet.hidden, true);
+
+    drop(239, 273); step(60);                    // 冰箱里被放回垫子：出来
+    assert.strictEqual(state().pet.hidden, false);
+
+    game.run(servePlate('plate', 239, 300, 'floor', 'tomato'));
+    drop(239, 300); step(60);                    // 放在有饭的盘子上：坐下吃
+    assert.strictEqual(state().g.plate.food, '');
+    assert.ok(state().g.meal > 0);
+
+    game.run(servePlate('plate2', 250, 230, 'desk', 'fruit'));
+    drop(250, 230); step(60);                    // 书桌上的盘子：坐椅子吃（吃完回 rest）
+    assert.strictEqual(state().g.plate2.food, '');
+    assert.strictEqual(state().pet.at, 'rest');
+
+    drop(238, 128); step(30);                    // 炉灶→跳上锅（开火）
+    assert.strictEqual(state().pet.at, 'pan');
+    assert.ok(state().g.heatAt > 0);
+    game.run('panOff()'); step(90);
+
+    drop(520, 320); step(60);                    // 窝后缝隙→挪到窝边
+    assert.strictEqual(state().pet.at, 'rest');
+
+    game.run('snuggle(); g.refuses = true;'); step(2);
+    drop(239, 273); step(60);                    // 闹别扭时从窝里放下：叫醒 + 跑开
+    assert.strictEqual(state().g.napUntil, 0);
+    assert.strictEqual(state().g.refuses, true);
+
+    game.run("g.refuses = false; g.moves = []; delete g.refusedAt; g.ill = now; g.until = now + 24 * 3600 * 1000;");
+    step(2);
+    drop(94, 198); step(30);                     // 生病时放到冰箱前：不躲进去
+    assert.strictEqual(state().pet.hidden, false);
+    assert.strictEqual(state().pet.at !== 'fridge', true);
+
+    snaps[mode] = out;
+    if (mode === 'web') {
+      const info = assertKernelRan(game);
+      assert.ok(info.stats.stimuli >= 10, 'drop stimuli: ' + info.stats.stimuli);
+      assert.ok(info.reflexes.includes('drop-pet'));
+    }
+  }
+  assertSame('drop-pet destinations', snaps.baseline, snaps.web);
+});
+
+test('interaction: tapping the ball throws / recalls / rolls like baseline', () => {
+  const snaps = {};
+  for (const mode of ['baseline', 'web']) {
+    const game = liveGame(mode, 42);
+    const out = [];
+    const step = n => { for (let i = 0; i < n; i++) { game.step(1); out.push(game.snapshot()); } };
+    const state = () => JSON.parse(game.snapshot());
+    const tapBall = () => {
+      const b = JSON.parse(game.run('JSON.stringify(ballPos())'));
+      game.clickRoom(b[0], b[1] - 7);
+    };
+
+    tapBall();                                   // 空着的小冻→把球抛给它
+    assert.notStrictEqual(state().room.volley, null);
+    step(90);                                    // 接球后弹回
+    assert.ok(out.some(x => JSON.parse(x).pet.jump > 0), 'pet caught the ball');
+    assert.strictEqual(state().room.volley, null);
+
+    game.run("launchBall([239,273],[200,300],false);"); step(2);
+    game.run("press('ball',0,0)"); step(30);     // 球飞着时按球→收球
+    assert.strictEqual(state().room.volley, null);
+
+    game.run('seated(); pet.nextAct = t + 60000; pet.listenUntil = now + 60000'); step(3);
+    tapBall();                                   // 听书时按球→滚到一旁
+    assert.notStrictEqual(state().room.volley, null);
+    step(60);
+
+    snaps[mode] = out;
+    if (mode === 'web') {
+      const info = assertKernelRan(game);
+      assert.ok(info.stats.stimuli >= 3, 'ball stimuli: ' + info.stats.stimuli);
+      assert.ok(info.reflexes.includes('throw-ball'));
+    }
+  }
+  assertSame('throw-ball', snaps.baseline, snaps.web);
+});
+
+test('meal: a refusing pet reconciles with the player by eating a served plate', () => {
+  const snaps = {};
+  for (const mode of ['baseline', 'web']) {
+    const game = liveGame(mode, 42);
+    game.run('g.refuses = true; g.refusedAt = now; g.moves = [now];');
+    assert.ok(game.run(servePlate('plate', 239, 300, 'floor', 'tomato')));
+    const out = [];
+    for (let i = 0; i < 5 * 60; i++) { game.step(1); out.push(game.snapshot()); }
+    const s = JSON.parse(out[out.length - 1]);
+    assert.strictEqual(s.g.refuses, false);
+    assert.ok(s.g.meal > 0);
+    assert.ok(s.g.plate.dirty);
+    assert.ok(s.room.heart, 'celebratePeace heart pending');
+    assert.strictEqual(s.pet.smile > s.t, true);
+    snaps[mode] = out;
+    if (mode === 'web') assertKernelRan(game, { started: 1, completed: 1 });
+  }
+  assertSame('reconcile', snaps.baseline, snaps.web);
+});

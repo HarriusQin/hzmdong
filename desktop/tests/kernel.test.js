@@ -36,7 +36,7 @@ function kernelEnv() {
 
 function tick(env, ms = 16) {
   env.run(`t += ${ms}; now += ${ms};`);
-  return env.run('Npc.preempt()');
+  return env.run('Npc.tick()');
 }
 
 // ---------------------------------------------------------------- module host
@@ -293,8 +293,55 @@ test('kernel: registration validation and inspect()', () => {
   assert.throws(() => env.run("Npc.behavior({ id: 'b', when: () => true, run: function* () {} }); Npc.behavior({ id: 'b', when: () => true, run: function* () {} });"), /already registered/);
   const info = JSON.parse(env.run('JSON.stringify(Npc.inspect())'));
   assert.deepStrictEqual(info.behaviors, ['b']);
-  assert.deepStrictEqual(info.actions, ['waitUntil', 'wait', 'a']);
-  assert.deepStrictEqual(info.stats, { ticks: 0, started: 0, completed: 0, cancelled: 0 });
+  assert.deepStrictEqual(info.systems, []);
+  assert.deepStrictEqual(info.reflexes, []);
+  assert.deepStrictEqual(info.actions, ['waitUntil', 'wait', 'waitForStimulus', 'a']);
+  assert.deepStrictEqual(info.stats, { ticks: 0, started: 0, completed: 0, cancelled: 0, stimuli: 0, reflexCalls: 0 });
+});
+
+test('kernel: system rules run in order, never claim the tick, and honor when', () => {
+  const env = kernelEnv();
+  env.run(`
+    Npc.system({ id: 'sys-a', order: 5, run: c => trace.push('sys-a:' + c.self.x) });
+    Npc.behavior({ id: 'mid-observer', order: 10, when: () => true, run: function* () { trace.push('mid-observer'); return false; } });
+    Npc.system({ id: 'sys-b', order: 15, when: c => c.self.x === 1, run: c => trace.push('sys-b') });
+    Npc.behavior({ id: 'late', order: 20, when: () => true, run: function* () { trace.push('late'); } });
+  `);
+  assert.strictEqual(tick(env), true);   // late claims; systems never do
+  assert.deepStrictEqual(JSON.parse(env.run('JSON.stringify(trace)')), ['sys-a:1', 'mid-observer', 'sys-b', 'late']);
+  env.run('trace.length = 0; pet.x = 2;');
+  tick(env);
+  assert.deepStrictEqual(JSON.parse(env.run('JSON.stringify(trace)')), ['sys-a:2', 'mid-observer', 'late']);   // sys-b when=false skipped
+});
+
+test('kernel: an active behavior is advanced at its own order slot', () => {
+  const env = kernelEnv();
+  env.run(`
+    Npc.behavior({ id: 'blocker', order: 10, when: c => c.player.panel === 'x', run: function* () { trace.push('blocker'); } });
+    Npc.behavior({ id: 'waiter', order: 20, when: c => true, run: function* (c) {
+      trace.push('w-start');
+      yield c.act.waitUntil(x => x.time.frame >= 600);
+      trace.push('w-end');
+    } });
+  `);
+  tick(env);                       // frame 516: waiter starts, waits
+  assert.deepStrictEqual(JSON.parse(env.run('JSON.stringify(trace)')), ['w-start']);
+  env.run("panel = 'x';");  tick(env);   // earlier rule claims -> waiter is NOT advanced this tick
+  assert.deepStrictEqual(JSON.parse(env.run('JSON.stringify(trace)')), ['w-start', 'blocker']);
+  env.run("panel = ''; t = 700;");  tick(env);   // waiter's slot reached again; its wait resolved -> finishes
+  assert.deepStrictEqual(JSON.parse(env.run('JSON.stringify(trace)')), ['w-start', 'blocker', 'w-end']);
+});
+
+test('kernel: system registration validation and id uniqueness across kinds', () => {
+  const env = kernelEnv();
+  assert.throws(() => env.run('Npc.system({});'), /id required/);
+  assert.throws(() => env.run("Npc.system({ id: 'noRun' });"), /needs run/);
+  assert.throws(() => env.run("Npc.system({ id: 'badWhen', run: () => {}, when: 1 });"), /when must be a function/);
+  assert.throws(() => env.run("Npc.system({ id: 'dup', run: () => {} }); Npc.system({ id: 'dup', run: () => {} });"), /already registered/);
+  assert.throws(() => env.run("Npc.behavior({ id: 'cross', when: () => true, run: function* () {} }); Npc.system({ id: 'cross', run: () => {} });"), /already registered/);
+  const info = JSON.parse(env.run('JSON.stringify(Npc.inspect())'));
+  assert.deepStrictEqual(info.systems, ['dup']);
+  assert.deepStrictEqual(info.behaviors, ['cross']);
 });
 
 test('kernel: yielding anything but a wait action throws a clear error', () => {
@@ -306,7 +353,7 @@ test('kernel: yielding anything but a wait action throws a clear error', () => {
   assert.strictEqual(info.stats.started, 1);
 });
 
-test('kernel: percept providers run once per context during preempt', () => {
+test('kernel: percept providers run once per context during tick', () => {
   const env = kernelEnv();
   env.run(`
     var pcalls = 0;
@@ -316,4 +363,67 @@ test('kernel: percept providers run once per context during preempt', () => {
   assert.strictEqual(tick(env), true);
   assert.deepStrictEqual(JSON.parse(env.run('JSON.stringify(trace)')), ['peek:2']);
   assert.strictEqual(env.run('pcalls'), 1);
+});
+
+test('reflex: stimulus runs matching reflexes synchronously in order, each with a fresh ctx', () => {
+  const env = kernelEnv();
+  env.run(`
+    Npc.action('setX', v => { pet.x = v; });
+    Npc.reflex({ id: 'other', on: 'poke', run: (c, d) => trace.push('other:' + d) });
+    Npc.reflex({ id: 'gated', on: 'tap', order: 30, when: (c, d) => d === 'yes', run: () => trace.push('gated') });
+    Npc.reflex({ id: 'second', on: 'tap', order: 20, run: function* (c, d) { trace.push('second:' + d + ':' + c.self.x); } });
+    Npc.reflex({ id: 'first', on: ['tap', 'poke'], order: 10, run: (c, d) => { trace.push('first:' + d + ':' + c.self.x); c.act.setX(9); } });
+  `);
+  assert.strictEqual(env.run("Npc.stimulus('tap', 'no')"), 2);   // first + second; gated when=false skipped
+  assert.deepStrictEqual(JSON.parse(env.run('JSON.stringify(trace)')), ['first:no:1', 'second:no:9']);
+  assert.strictEqual(env.run("Npc.stimulus('tap', 'yes')"), 3);
+  assert.deepStrictEqual(JSON.parse(env.run('JSON.stringify(trace)')), ['first:no:1', 'second:no:9', 'first:yes:9', 'second:yes:9', 'gated']);
+  assert.strictEqual(env.run("Npc.stimulus('poke', 7)"), 2);     // order 0 reflex runs before order 10
+  assert.deepStrictEqual(JSON.parse(env.run('JSON.stringify(trace)')).slice(-2), ['other:7', 'first:7:9']);
+  assert.strictEqual(env.run("Npc.stimulus('unknown', 0)"), 0);
+  const info = JSON.parse(env.run('JSON.stringify(Npc.inspect())'));
+  assert.deepStrictEqual(info.reflexes, ['other', 'first', 'second', 'gated']);
+  assert.strictEqual(info.stats.stimuli, 4);
+  assert.strictEqual(info.stats.reflexCalls, 7);
+  assert.strictEqual(info.stats.started, 0);   // reflexes never touch behavior stats
+});
+
+test('reflex: registration validation and synchronous-only scripts', () => {
+  const env = kernelEnv();
+  assert.throws(() => env.run('Npc.reflex({});'), /id required/);
+  assert.throws(() => env.run("Npc.reflex({ id: 'a', run: () => {} });"), /needs on/);
+  assert.throws(() => env.run("Npc.reflex({ id: 'a', on: [] });"), /needs on/);
+  assert.throws(() => env.run("Npc.reflex({ id: 'a', on: 'x' });"), /needs run/);
+  assert.throws(() => env.run("Npc.reflex({ id: 'a', on: 'x', when: 1, run: () => {} });"), /when must be a function/);
+  assert.throws(() => env.run("Npc.reflex({ id: 'a', on: 'x', run: () => {} }); Npc.reflex({ id: 'a', on: 'y', run: () => {} });"), /already registered/);
+  assert.throws(() => env.run("Npc.stimulus('');"), /type required/);
+  env.run("Npc.reflex({ id: 'slow', on: 'x', run: function* (c) { yield c.act.wait(10); } });");
+  assert.throws(() => env.run("Npc.stimulus('x')"), /must be synchronous/);
+  // a plain function reflex may return any value (ignored), generators must finish at once
+  env.run("Npc.reflex({ id: 'instant', on: 'y', run: function* () { trace.push('instant'); } });");
+  assert.strictEqual(env.run("Npc.stimulus('y')"), 1);
+  assert.deepStrictEqual(JSON.parse(env.run('JSON.stringify(trace)')), ['instant']);
+});
+
+test('kernel: waitForStimulus resumes a behavior with the matching stimulus record', () => {
+  const env = kernelEnv();
+  env.run(`
+    Npc.behavior({ id: 'listener', when: c => true, run: function* (c) {
+      trace.push('waiting');
+      const rec = yield c.act.waitForStimulus('player:tap');
+      trace.push(rec.type + ':' + rec.data);
+      return false;
+    } });
+  `);
+  tick(env);
+  assert.deepStrictEqual(JSON.parse(env.run('JSON.stringify(trace)')), ['waiting']);
+  env.run("Npc.stimulus('other', 1);");
+  tick(env);
+  assert.deepStrictEqual(JSON.parse(env.run('JSON.stringify(trace)')), ['waiting']);   // unrelated stimulus: still waiting
+  env.run("Npc.stimulus('player:tap', 42);");
+  tick(env);
+  assert.deepStrictEqual(JSON.parse(env.run('JSON.stringify(trace)')), ['waiting', 'player:tap:42']);
+  const info = JSON.parse(env.run('JSON.stringify(Npc.inspect())'));
+  assert.strictEqual(info.active, null);
+  assert.strictEqual(info.stats.completed, 0);   // generator returned false: did not claim the tick
 });

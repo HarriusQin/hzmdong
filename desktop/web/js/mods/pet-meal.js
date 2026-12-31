@@ -1,24 +1,4 @@
-// 一颗小冻 · 16 模块装配：legacy-world / npc-core / pet-meal
-Modules.defineModule({
-  id: 'legacy-world',
-  version: '2.12.8',
-  requires: [],
-  setup(api) {
-    // 01–12 与 17-main 的全局世界、渲染、输入和旧大脑即本模块本体，本阶段原样包住。
-  },
-});
-
-Modules.defineModule({
-  id: 'npc-core',
-  version: '0.1.0',
-  requires: ['legacy-world'],
-  setup(api) {
-    api.npc.action('stopActivity', () => stopActivity());
-    api.npc.action('wake', () => wake());
-    api.npc.action('settle', (k, immediate = false, pt = null) => settle(k, immediate, pt));
-  },
-});
-
+// 模块：pet-meal — 端上盘子的饭（替代旧 approachPlate()）
 Modules.defineModule({
   id: 'pet-meal',
   version: '1.0.0',
@@ -72,7 +52,7 @@ Modules.defineModule({
     // 无盘可吃但 mealMove 还挂着：清掉标记，不接管本拍（对应旧版 if(!k) 分支）
     api.npc.behavior({
       id: 'meal-stale',
-      order: 90,
+      order: 110,
       when: c => c.p.mealGuards && c.p.servedPlateKeys.length === 0 && !!c.npc.mealMove,
       run: function* (c) {
         c.act.clearMealMove();
@@ -83,7 +63,7 @@ Modules.defineModule({
     // 端上盘子的饭：走到盘边坐下 → 停稳 950ms → 吃掉；途中目标盘变化则重新落座
     api.npc.behavior({
       id: 'meal-on-plate',
-      order: 100,
+      order: 111,
       when: c => c.p.mealGuards && c.p.servedPlateKeys.length > 0,
       run: function* (c) {
         const keys = c.p.servedPlateKeys;
@@ -117,5 +97,3 @@ Modules.defineModule({
     });
   },
 });
-
-Modules.boot();

@@ -790,38 +790,8 @@ function playBall(){
   launchBall(v.to,v.back);sound('plop')
  }else{restBall(...v.to);save(g);sound('tap')}
 }
+// 旧 routine() 的全部分支已迁为内核规则（web/js/mods/*.js，order 与旧代码逐行对应）。
+// 每帧由内核 Npc.tick() 按 order 依次推进 system / behavior 规则。
 function routine(){
- playBall()
- if(!live()||away)return
- if(drag?.k==='pet'||drag?.moved&&isDecor(drag.k))return
- if(listening()){if(t>=pet.nextAct||now>=pet.listenUntil)finishListen();return}
- if(t>pet.nextBlink){pet.blink=t+145;pet.nextBlink=t+rand(2300,5050)}
- if(tuckedIn()){
-  wakeOnTime()
-  return
- }
- if(ill(g,now)||g.heatAt){pet.move=null;pet.jump=0;return}
- if(panel==='fridge'&&pet.hidden)return
- updateMotion();activityFrame()
- if(pet.at==='sleep'&&!pet.move){snuggle();return}
- if(Npc.preempt()||pet.move)return
- if(panel||drag||(carry&&carry!=='glass'&&!g.refuses)||room.wet&&pet.at==='bath')return
- if(sleeping()){if(pet.at!=='sleep'&&t>=pet.nextAct){stopActivity();settle('sleep')}return}
-
- if(t>pet.nextTalk&&!pet.hidden)talk()
- if(t<=pet.nextAct||room.volley)return
- stopActivity()
- if(pet.hidden)settle('door')
- else if(!g.refuses&&g.study&&!g.study.rest&&!['bath','bed'].includes(pet.at)){
-  if(!['sleep','bath','study'].includes(pet.at)){pet.at='study';pet.since=t}
-  pet.nextAct=t+45000
- }else{
-  let dest=pick(['rug','read','read','toy','bed','wait','garden','door','fridge','draw','mat','bath'])
-  if(g.favorites.length&&Math.random()<min(.40,g.favorites.length*.08))dest=pick(g.favorites)
-  if(dest==='fridge'&&(pet.at!=='door'||g.refuses))dest='door'
-  if(dest==='toy'&&(stowed('ball')||lift('ball')||t<room.ballRest||ballPos()[1]<225))dest='wait'
-  if(dest===pet.at)dest='rug'
-  if(['draw','toy','read'].includes(dest))activity(dest,true);else settle(dest)
- }
- if(g.refuses)pet.nextAct=t+rand(5800,14000)
+ Npc.tick()
 }
