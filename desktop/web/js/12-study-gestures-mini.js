@@ -1,48 +1,4 @@
-// 一颗小冻 · 12 番茄钟、指针手势、桌面小窗与定时检查
-let alarmHandle=0
-function scheduleBell(){
- clearTimeout(alarmHandle)
- if(!g.study)return
- const due=g.study.start+FOCUS+(g.study.rest?BREAK:0)
- alarmHandle=setTimeout(()=>{
-  now=Date.now();t=performance.now()
-  if(document.hidden||appAway){
-   if(appAway||!ctx||ctx.state!=='running')return
-   if(advanceStudy(g,now)){ringBell(!g.study);save(g);room.bellPending=true}
-  }else studyTick()
-  scheduleBell()
- },max(50,due-Date.now()+5))
-}
-function toggleStudy(){
- room.bell=0
- if(g.study){
-  g.study=null;if(pet.at==='study')pet.at='read'
-  sound('shut')
- }else{
-  g.study={start:now,rest:false};sound('plop')
-  if(guides()&&!listening()&&!pet.move&&pet.at==='read')pet.at='study'
- }
- save(g);scheduleBell()
-}
-function studyTick(){
- const event=advanceStudy(g,now)
- if(!event)return
- scheduleBell()
- let done=event==='done'
- room.bell=t+4500;ringBell(done);flare(...off('timer',332,186),'twinkle',9)
- if(done&&live())flare(102,175,'twinkle',11)
- if(guides()&&!listening()&&pet.at!=='sleep'){
-  talk();happy(false)
-  if(!done)care(g,now,'play')
- }
- save(g)
-}
-function inkAt(x,y){
- x=cap(round(x/2)*2,96,364);y=cap(round(y/2)*2,105,270);
- let a=marks[marks.length-1];if(!a)return;
- let p=a[a.length-1];if(p&&dist(...p,x,y)<2.8)return;
- if(a.length<850)a.push([x,y])
-}
+// 一颗小冻 · 12 指针手势、桌面小窗与定时检查（番茄钟已迁到 mods/study.js）
 const fingers=new Map()
 let pinch=null;
 function gesture(){
@@ -66,7 +22,7 @@ function onDown(ev){
  // still targets the complete plate as before.
  if(!panel&&(!carry||fromDish(carry)===k))k=dishGrip(k,x,y)
  if(panel==='fridge'&&t-pouring<700)return
- if(k==='draw'){if(marks.length>=150)return;marks.push([]);inkAt(x,y)}
+ if(k==='draw'){if(marks.length>=150)return;Npc.stimulus('ui:paper-ink',{x,y,start:true})}
  if(k==='pan'&&g.pan)k=g.fry?'cooking':'fried'
  const denied=k==='pet'&&g.refuses&&!carry&&!tuckedIn()
 
@@ -74,8 +30,8 @@ function onDown(ev){
  drag={k,id:ev.pointerId,x,y,started:t,px:x,py:y,pt:t,moved:false,v:0,from:panel,client:[ev.clientX,ev.clientY],taken:false}
  if((k==='pet'||k==='peek')&&isNamed()){
   drag.forName=true;drag.denied=denied;drag.touch=ev.pointerType==='touch'||ev.pointerType==='pen'
- }else if(denied){drag=null;refusedTouch();return}
- if(k==='dial')startDial(x,y)
+ }else if(denied){drag=null;Npc.stimulus('pet:refuse-touch',{});return}
+ if(k==='dial')Npc.stimulus('room:dial',{phase:'start',x,y})
 }
 function onMove(ev){
  t=performance.now()
@@ -87,15 +43,15 @@ function onMove(ev){
  mouse=point(ev);let [x,y]=mouse
  if(!drag){let hover=hit(x,y);sky.style.cursor=hover==='dial'?'ns-resize':hover&&hover!=='floor'&&hover!=='basin'&&hover!=='desk'&&hover!=='inside'&&hover!=='porch'&&hover!=='rug'?movable(hover)?'grab':'pointer':zoom>1?'move':'default';return}
  if(ev.pointerId!==drag.id)return
- if(drag.k==='dial'){moveDial(x,y);return}
- if(drag.k==='draw'){inkAt(x,y);return}
+ if(drag.k==='dial'){Npc.stimulus('room:dial',{phase:'move',x,y});return}
+ if(drag.k==='draw'){Npc.stimulus('ui:paper-ink',{x,y,start:false});return}
  let d=dist(x,y,drag.x,drag.y)
  if(!drag.moved&&fromDish(drag.k)&&ev.pointerType==='touch'&&dist(ev.clientX,ev.clientY,...drag.client)<=5)return
  if(drag.forName&&!drag.moved){
   revealHold(drag,t)
   if(drag.revealed)return
   if(drag.touch&&!g.heatAt&&dist(ev.clientX,ev.clientY,...drag.client)<=8)return
-  if(d>4&&drag.denied){drag=null;refusedTouch();return}
+  if(d>4&&drag.denied){drag=null;Npc.stimulus('pet:refuse-touch',{});return}
  }
  if(!panel&&zoom>1&&!movable(drag.k)&&(d>4||drag.pan)){
   drag.pan=true;viewX+=ev.clientX-drag.client[0];viewY+=ev.clientY-drag.client[1];drag.client=[ev.clientX,ev.clientY];camera();return
@@ -107,22 +63,17 @@ function onMove(ev){
  if(d>4&&movable(drag.k)&&(!panel||panel==='fridge')){
   if(!drag.moved){
    if(carry&&carry!==drag.k)carry=null
-   if(drag.k==='ball'){
-    if(room.volley)restBall(...ballPos())
-    cancelBallPlay();drag.ballOrigin=ballPos()
-   }
-   if(drag.k==='pet'&&tuckedIn()){now=Date.now();wake()}
-   if(drag.k==='pet'&&g.heatAt){now=Date.now();check();if(!drag)return;panOff()}
+   if(drag.k==='ball')Npc.stimulus('player:drag-ball',{})
+   if(drag.k==='pet'){Npc.stimulus('player:drag-pet-start',{});if(!drag)return}
    drag.moved=true;sky.style.cursor='grabbing';
-   if(drag.k==='glass'){if(room.filling)faucet(false);sound('dish')}
-   if(fromDish(drag.k))pauseServing(drag.k)
-   if(isDish(drag.k)){if(room.rinse&&drag.k===basinDish())faucet(false);if(room.mealMove===drag.k){stopActivity();pet.move=null;pet.at='rest'}}
+   if(drag.k==='glass')Npc.stimulus('dishes:drag-glass',{})
+   if(fromDish(drag.k))Npc.stimulus('player:drag-food',{k:drag.k})
+   if(isDish(drag.k))Npc.stimulus('dishes:drag-dish',{k:drag.k})
   }
   let dt=t-drag.pt
   if(dt>=12){drag.vx=(x-drag.px)/dt;drag.vy=(y-drag.py)/dt;drag.v=dist(drag.px,drag.py,x,y)/dt;drag.px=x;drag.py=y;drag.pt=t}
   if(panel==='fridge'&&[...shelfKeys,'peek'].includes(drag.k)&&d>12){
-   tapFridge();mouse=point(ev);drag.taken=true;
-   if(drag.k==='peek'){settle('door',true);drag.k='pet'}else noticeMeal()
+   Npc.stimulus('ui:fridge-drag-take',{k:drag.k,x,y})
   }
  }
 }
@@ -139,7 +90,7 @@ function backHome(close=true){
  
  if(close&&mini&&!mini.closed)try{mini.close()}catch{}
  if(live()){
-  stopActivity();settle(ill(g,now)?'still':'rug',true,ill(g,now)?g.illPos:null)
+  Npc.act('stopActivity');Npc.act('settle',ill(g,now)?'still':'rug',true,ill(g,now)?g.illPos:null)
   pet.nextAct=t+19000;pet.jump=0;pet.nextTalk=t+36000
   sound('plop')
  }
@@ -357,7 +308,7 @@ function takeOutside(){
  cancelNameGesture()
  
  if(!window.open&&!window.documentPictureInPicture?.requestWindow&&!document.createElement)return false
- wake();stopActivity();pet.move=null;pet.at='rest';away='opening'
+ Npc.act('wake');Npc.act('stopActivity');pet.move=null;pet.at='rest';away='opening'
  const sessionNo=++trip
  try{
   const pip=window.documentPictureInPicture
@@ -391,55 +342,49 @@ function onUp(ev){
   revealHold(D,t)
   if(D.revealed){
    if(nameState)nameState.end=t+TAG_LINGER
-   if(g.heatAt)panOff()
+   if(g.heatAt)Npc.stimulus('kitchen:pan-off',{})
    followName()
    return
   }
-  if(D.denied){refusedTouch();return}
+  if(D.denied){Npc.stimulus('pet:refuse-touch',{});return}
  }
- if(k==='dial'){dropDial(D,x,y);return}
+ if(k==='dial'){Npc.stimulus('room:dial',{phase:'drop',x,y,gesture:D});return}
  if(k==='draw'||D.pan||D.stationary||!panel&&fixedProps.includes(k)&&dist(x,y,D.x,D.y)>4)return
  const fridgeDrag=panel==='fridge'&&(k==='cup'||k==='tray')&&dist(x,y,D.x,D.y)>4
  if(D.moved||fridgeDrag){
   if(panel==='fridge'){
-   if(k==='cup'){
-    if(!g.filled&&insideMold(g,x,y))pour()
-    else {g.cup=y>=247;sound('tap')}
-   }else if(k==='tray'){
-    if(g.elapsed>=CHILL){hatch();return}
-    g.tray=y>255;sound('tap')
-   }
-   save(g);return
+   Npc.stimulus('ui:fridge-panel-drop',{k,x,y,moved:D.moved,fridgeDrag})
+   return
   }
   if(k===carry)carry=null
   if(k==='pet'){const outside=travelZone(x,y);dragMap=null;if(outside&&takeOutside())return}
   let speed=dist(x,y,D.x,D.y)/max(18,t-D.started),fast=speed>.66||D.v>.85&&t-D.pt<100
   putDown(k,x,y,fast&&dist(x,y,D.x,D.y)>55,D);return
  }
- if(k==='ball'&&room.volley){restBall(...ballPos());room.volley=null;room.ballRest=t+85000;save(g);sound('tap');return}
+ if(k==='ball'&&room.volley){Npc.stimulus('pet-ball:recall-tap',{});return}
  press(k,x,y)
 }
 function check(){
  miniClosed()
  let [old,day,cooked,wasIll,baking,priorPricks]=[g.stage,g.day,g.pan,g.ill,g.bake,g.pricks];
  tickLife(g,now,pet.hidden?[166,243]:[round(pet.x),round(pet.y)])
- if(old!==g.stage)endLife(now-g.death<2500)
- if(quietEnough(g,now)&&makePeace(g)){celebratePeace();save(g)}
- wakeOnTime()
+ if(old!==g.stage)Npc.act('endLife',now-g.death<2500)
+ if(quietEnough(g,now)&&makePeace(g)){Npc.act('celebratePeace');save(g)}
+ Npc.act('wakeOnTime')
  if(g.day!==day||g.pan!==cooked||g.ill!==wasIll||baking!==g.bake||g.pricks!==priorPricks){
-  if(cooked!==g.pan&&!g.fry){hot(false);sound('plop');flare(238,128,'steam',6)}
+  if(cooked!==g.pan&&!g.fry){Npc.act('hot',false);sound('plop');flare(238,128,'steam',6)}
   if(baking>0&&g.bake===0){sound('chime');flare(240,185,'steam',6)}
   if(day!==g.day){if(baskets.includes(carry))carry=null;if(drag&&baskets.includes(drag.k))drag=null}
   if(wasIll&&!g.ill)pet.nextAct=t+1200
   save(g)
  }
- studyTick()
- checkWaterTarget()
+ Npc.act('studyTick')
+ Npc.act('checkWaterTarget')
  if(room.filling&&room.tap&&g.tumbler.sink&&t-room.filling>=FILL_TIME){
-  g.tumbler.full=true;faucet(false);sound('dish');flare(164,155,'twinkle',3);save(g)
+  g.tumbler.full=true;Npc.act('faucet',false);sound('dish');flare(164,155,'twinkle',3);save(g)
  }
  if(room.rinse&&t-room.rinse>=1950&&room.tap&&basinDish()){
-  g[basinDish()].dirty=false;faucet(false);sound('dish');flare(164,164,'twinkle',4);save(g)
+  g[basinDish()].dirty=false;Npc.act('faucet',false);sound('dish');flare(164,164,'twinkle',4);save(g)
  }
- if(room.unmaking&&t-room.unmaking>=2300&&room.tap&&g.rinsing)flush()
+ if(room.unmaking&&t-room.unmaking>=2300&&room.tap&&g.rinsing)Npc.act('flush')
 }

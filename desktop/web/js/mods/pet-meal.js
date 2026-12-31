@@ -1,9 +1,30 @@
-// 模块：pet-meal — 端上盘子的饭（替代旧 approachPlate()）
+// 模块：pet-meal — 上菜、吃盘里的饭与端盘行为（旧 serve / eatPlate / pauseServing / approachPlate）
 Modules.defineModule({
   id: 'pet-meal',
-  version: '1.0.0',
-  requires: ['npc-core'],
+  version: '1.1.0',
+  requires: ['npc-core', 'kitchen'],
   setup(api) {
+    function pauseServing(k){
+      const source=fromDish(k)
+      if(!source)return
+      if(room.mealMove===source){Npc.act('stopActivity');pet.move=null;pet.arc=0;pet.at='rest'}
+    }
+    function serve(k,which){
+      const p=g[which]
+      if(!dishVisible(which)||p.where==='sink'||!live()||!kind(k)||['water','juice','milk'].includes(kind(k)))return false
+      if(p.dirty||p.food)return false
+      const food=Npc.act('takeFood',k);if(!food)return false
+      p.food=food;p.served=now;room.mealMove=false;room.mealAt=t+3000
+      sound('plop');save(g);return true
+    }
+    function eatPlate(which){
+      const p=g[which]
+      if(!p||!live()||away||g.heatAt||!p.food||pet.hidden)return
+      const food=p.food
+      p.food='';p.dirty=true;p.served=0
+      if(carry===which)carry=null
+      room.mealMove=false;Npc.stimulus('pet:ate',{food,served:true})
+    }
     // 坐下位置仍是旧版摆放几何（place/support/off/clampBall 等），本阶段直接沿用。
     function mealSpot(k) {
       const p = g[k];
@@ -44,10 +65,18 @@ Modules.defineModule({
       return Object.freeze(list.map(d => d.key));
     });
 
+    api.npc.action('pauseServing', k => { pauseServing(k); });
+    api.npc.action('serve', (k, which) => serve(k, which));
     api.npc.action('markMealMove', key => { room.mealMove = key; });
     api.npc.action('clearMealMove', () => { room.mealMove = false; });
     api.npc.action('eatFromDish', key => { eatPlate(key); });
     api.npc.action('mealCooldown', ms => { room.mealAt = t + ms; });
+
+    // 旧 onMove：从盘子上拖起饭菜→暂停正在端盘的小冻
+    api.npc.reflex({
+      id: 'drag-food', on: 'player:drag-food', order: 10,
+      run: function* (c, d) { pauseServing(d.k); },
+    });
 
     // 无盘可吃但 mealMove 还挂着：清掉标记，不接管本拍（对应旧版 if(!k) 分支）
     api.npc.behavior({

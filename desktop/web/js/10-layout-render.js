@@ -10,11 +10,6 @@ function dishGrip(k,x,y){
  const center=dx<=round(13.5*z)&&dy>=-round(9*z)&&dy<=round(5*z)
  return center?servingKey(k):k
 }
-function pauseServing(k){
- const source=fromDish(k)
- if(!source)return
- if(room.mealMove===source){stopActivity();pet.move=null;pet.arc=0;pet.at='rest'}
-}
 function kind(k){
  if(fromDish(k))return g[fromDish(k)].food
  if(Object.prototype.hasOwnProperty.call(g.foods,k))return g.foods[k]
@@ -389,16 +384,6 @@ function makeSpace(sf,x,y){
   save(g)
  }
 }
-function moveSeat(){
- const here=placedKeys().filter(k=>zoneOf(k)==='chair')
- g.angle=(g.angle+1)%4
- g.chair=false
- for(const k of here){
-  let [x,y]=place('chair')
-  if(isDish(k)){g[k].x=x;g[k].y=y}
-  else g.layout[k]=[x,y]
- }
-}
 function cutAt(x,y){
  const k=boardKey()
  if(!k||(!boardFace(x,y)&&dist(x,y,...off('board',201,138))>15))return false
@@ -451,8 +436,8 @@ function pocket(k,x,y){
    .sort(([a,b],[c,d])=>dist(x,y,a,b)-dist(x,y,c,d))[0]
  carry=null
  if(!pos){sound('tap');return true}
- if(k==='glass'){if(g.tumbler.sink&&room.tap)faucet(false);g.tumbler.sink=false}
- if(k==='ball')cancelBallPlay()
+ if(k==='glass'){if(g.tumbler.sink&&room.tap)Npc.act('faucet', false);g.tumbler.sink=false}
+ if(k==='ball')Npc.act('cancelBallPlay')
  flatLayout(k,...pos,'cab');sound('shut');save(g);return true
 }
 function insideCabinet(){

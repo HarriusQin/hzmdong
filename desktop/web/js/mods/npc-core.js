@@ -1,23 +1,107 @@
-// 模块：npc-core — 内核基础动作原语（身体/行为状态的操作）与通用动词
+// 模块：npc-core — 小冻的身体/姿态/移动基础动词与通用动作原语
 Modules.defineModule({
   id: 'npc-core',
-  version: '0.3.0',
+  version: '0.4.0',
   requires: ['legacy-world'],
   setup(api) {
+    function zone(x,y){
+      if(!behindRails(x,y))return 'porch'
+      if(x<144&&y>261)return 'bath'
+      if(x>=275&&y<363)return 'bed'
+      return 'hall'
+    }
+    function hopTo(points){
+      let [x,y]=points.shift(),n=max(1,Math.ceil(dist(pet.x,pet.y,x,y)/39))
+      pet.move={x,y,sx:pet.x,sy:pet.y,start:t,n,points}
+    }
+    function settle(k,immediate=false,pt=null){
+      let [x,y]=pt||place(k)
+      const at=pet.at
+      if(['toy','dine','rest','still'].includes(k)&&rearGap(x,y))[x,y]=besideNest('pet')||place('rug')
+      if(Object.keys(g.furn).length&&['read','mat','garden','door','rug','wait','toy','dine'].includes(k)&&
+         !bySeat(x,y)&&(!clearOfDecor('pet',x,y,'floor')||!balconyClear('pet',x,y,18))){
+        const spot=moveSpot('pet',x,y,{beside:true,used:true})
+        if(spot&&spot[2]==='floor')[x,y]=spot
+      }
+      if(['toy','dine','rest','still'].includes(k)&&y>269&&!balconyClear('pet',x,y,19)){
+        const spot=moveSpot('pet',x,y,{used:true})
+        if(spot&&spot[2]==='floor')[x,y]=spot
+      }
+      if(dist(x,y,...place('chair'))<5)makeSpace('chair',x,y)
+      if(k==='sleep'||k==='bed')makeSpace('nest',x,y)
+      if(k!=='sleep'&&g.napUntil&&pet.at==='sleep'){endNap(g,now);save(g)}
+      pet.smile=0
+      pet.hidden=k==='fridge';pet.at=k;pet.since=t;pet.arc=0;
+      if(immediate||k==='fridge'||at==='fridge'){
+        pet.x=x;pet.y=y;pet.move=null
+      }else{
+        let a=zone(pet.x,pet.y),b=zone(x,y),points=[];
+        if(a!==b){
+          // Walk through one of the two actual gaps. Both ways reverse the
+          // same three waypoints, keeping even the landing hops clear of posts.
+          const right=[[287,322],[284,340],[261,351]]
+          const left=[[209,309],[188,343],[217,353]]
+          if(a==='bath')points.push([124,285])
+          if(a==='porch')points.push(...(b==='bed'||b==='hall'&&x>210?right:left).slice().reverse())
+          if(a==='bed'&&b==='bath')points.push([267,269])
+          if(b==='porch')points.push(...(a==='bed'||a==='hall'&&pet.x>210?right:left))
+          if(b==='bath')points.push([124,285])
+          if(b==='bed'&&a==='bath')points.push([252,273])
+        }
+        points.push([x,y]);hopTo(points)
+      }
+      pet.nextAct=t+rand(25000,65000)
+    }
+    function updateMotion(){
+      if(!pet.move)return
+      let m=pet.move,d=cap((t-m.start)/(290*m.n));
+      pet.x=m.sx+(m.x-m.sx)*d;pet.y=m.sy+(m.y-m.sy)*d;pet.arc=abs(sin(d*m.n*PI))*13;
+      if(d>=1){pet.arc=0;pet.move=null;if(m.points.length)hopTo(m.points);else pet.since=t}
+    }
+    function stopActivity(){
+      room.running='';room.mealMove=false
+    }
+    function wake(){
+      if(g.napUntil){endNap(g,now);save(g)}
+      pet.smile=0;pet.untilWake=now+180000;
+      if(pet.at==='sleep'){pet.at='bed';pet.nextAct=t+12000;pet.nextTalk=t+13000}
+    }
+    function enter(){
+      if(!live())return;
+      pet.smile=0
+      if(g.heatAt){settle('pan',true);room.stove=true}
+      else if(Npc.act('wakeOnTime'))return
+      else if(g.napUntil>now){stopActivity();settle('sleep',true);pet.jump=pet.smile=pet.talk=0}
+      else if(ill(g,now))settle('still',true,g.illPos||place('rug'))
+      else if(sleeping())Npc.act('snuggle')
+      else if(g.refuses)settle(pick(['garden','mat','wait','read']),true)
+      else {
+        const a=pick(['wait','wait','read','bath','garden','bed','fridge','rug','fridge','read','draw','mat'])
+        if(a==='draw')Npc.act('activity','draw',true,true);else settle(a,true)
+      }
+      pet.nextTalk=t+rand(7200,24000)
+    }
+    function moveHome(k,x,y){
+      if(!live()||g.refuses)return
+      if(k==='sleep'){Npc.act('snuggle');sound('rustle');return}
+      if(k==='listen'&&!ill(g,now)){Npc.act('seated');sound('tap');save(g);return}
+      if(k==='draw'&&!ill(g,now)){if(listening())pet.at='rest';Npc.act('activity','draw',false,true);return}
+      wake();stopActivity();settle(k==='listen'?'chair':k,true,k==='rest'?[x,y]:null)
+      pet.nextAct=t+rand(29000,51000)
+      pet.jump=pet.talk=0
+
+      if(ill(g,now))g.illPos=[pet.x,pet.y]
+      if(k==='bath'&&room.wet)Npc.act('bathed')
+      sound('plop');save(g)
+    }
+
     api.npc.action('stopActivity', () => stopActivity());
     api.npc.action('wake', () => wake());
     api.npc.action('settle', (k, immediate = false, pt = null) => settle(k, immediate, pt));
-    api.npc.action('activity', (k, auto = false, immediate = false) => activity(k, auto, immediate));
-
-    // 通用动词：行为/反射脚本里常用的高层操作
     api.npc.action('goTo', (k, immediate = false, pt = null) => settle(k, immediate, pt));
+    api.npc.action('updateMotion', () => updateMotion());
+    api.npc.action('enter', () => enter());
     api.npc.action('moveHome', (k, x, y) => moveHome(k, x, y));
-    const emotes = { happy: () => happy(), sulk: () => sulk() };
-    api.npc.action('emote', id => {
-      if (!Object.prototype.hasOwnProperty.call(emotes, id)) throw new Error('unknown emote: ' + id);
-      return emotes[id]();
-    });
-    api.npc.action('say', () => talk());
     api.npc.action('save', () => save(g));
     api.npc.action('sound', id => sound(id));
     api.npc.action('flarePet', (dy, kind, n) => flare(pet.x, pet.y + dy, kind, n));

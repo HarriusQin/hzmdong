@@ -26,25 +26,34 @@
 | `05-props-balcony-art.js` | 细节道具与阳台美术（盘子/橱柜/浴室隔断/画本/阳台/花园/整屋合成） |
 | `06-light-fridge-paper.js` | 昼夜光照、时间滑杆、冰箱内部、信纸与物品绘制 |
 | `07-audio.js` | 背景音乐与音效 |
-| `08-runtime.js` | 运行时状态、小冻动作与日常行为 |
+| `08-runtime.js` | 运行时状态、世界几何/摆放/装饰算法、渲染与日常行为辅助（小冻动作实现已迁入模块） |
 | `09-view-nametag.js` | 镜头/缩放、天空背景、名牌与宠物显示 |
 | `10-layout-render.js` | 物品摆放几何、图层绘制与整帧重绘 |
-| `11-actions.js` | 面板显示、命中检测、喂食/清洗/烹饪/拖放/信件/按压交互 |
-| `12-study-gestures-mini.js` | 番茄钟、指针手势、桌面小窗与定时检查 |
+| `11-actions.js` | 世界/几何查询（`hit`/`carryPoint`/碗盘命中）与**输入解码**：`press`/`putDown`/表单/性别按钮只把输入翻译成 `Npc.stimulus`，末尾附旧全局动作名的薄转发 |
+| `12-study-gestures-mini.js` | 指针手势解码（缩放/拖拽/调光/画线/拒绝触碰 → 刺激）、桌面小窗、`check()`/`takeOutside`/`backHome` |
 | `13-module-host.js` | 模块宿主：清单 / 依赖排序 / 生命周期 / 事件总线 / 存档切片 `g.mods` |
 | `14-npc-ctx.js` | NPC 上下文 `ctx`：每拍只读快照 + 惰性感知 |
 | `15-npc-kernel.js` | NPC 行为内核：规则表（system + behavior 按 order 排序）、反射层（reflex + stimulus）、`Npc.tick()`、生成器协程执行器 |
-| `mods/legacy-world.js` | 模块 `legacy-world`：01–12 与 17-main 的全局世界/渲染/输入/旧大脑本体（原样包裹） |
-| `mods/npc-core.js` | 模块 `npc-core`：基础动作原语（`stopActivity`/`wake`/`settle`/`activity`）与通用动词（`goTo`/`moveHome`/`emote`/`say`/`save`/`sound`/`flarePet`） |
+| `mods/legacy-world.js` | 模块 `legacy-world`：01–12 与 17-main 的世界/渲染/输入/生活模型本体（原样包裹） |
+| `mods/npc-core.js` | 模块 `npc-core`：小冻身体动词实现与通用原语（`settle`/`hopTo`/`updateMotion`/`wake`/`enter`/`moveHome`/`stopActivity`/`goTo`/`save`/`sound`/`flarePet`） |
+| `mods/pet-affect.js` | 模块 `pet-affect`：情绪与说话（`talk`/`say`/`happy`/`sulk`/`emote`/`runOff`/`bothered`/`celebratePeace`/`noticeMeal`） |
 | `mods/pet-core.js` | 模块 `pet-core`：结构性守则与每帧系统（awake/drag/ill/fridge-hidden/walk/busy 守卫、`motion`） |
-| `mods/pet-ball.js` | 模块 `pet-ball`：球落地结算 `ball-landing`（旧 `playBall()`）+ 点球反射 `throw-ball`（旧 `press('ball')`） |
-| `mods/pet-activity.js` | 模块 `pet-activity`：进行中活动结算 `activity-progress`（旧 `activityFrame()`） |
-| `mods/pet-meal.js` | 模块 `pet-meal`：上菜吃饭 `meal-stale`/`meal-on-plate`（旧 `approachPlate()`） |
-| `mods/pet-sleep.js` | 模块 `pet-sleep`：小睡/睡觉/到点起 `nap-tucked`/`sleep-nest`/`bedtime` |
-| `mods/pet-listen.js` | 模块 `pet-listen`：椅子"听课" `listen` |
+| `mods/kitchen.js` | 模块 `kitchen`：取食材/烹饪/灶台烤箱/蛋托与食物落点（反射 `tap-stove`/`tap-oven`/`pan-off`/`pickup-food`/`drop-food`） |
+| `mods/pet-meal.js` | 模块 `pet-meal`：上菜 `serve`、吃盘 `eatFromDish`（反射 `drag-food`）与 `meal-stale`/`meal-on-plate` 行为（旧 `approachPlate`） |
+| `mods/pet-ball.js` | 模块 `pet-ball`：球的飞行/落地/拖拽（`ball-landing` 系统 + `throw-ball`/`recall-tap`/`drag-ball`/`drop-ball` 反射） |
+| `mods/pet-activity.js` | 模块 `pet-activity`：进行中活动启动 `activity` 与结算 `activity-progress`（旧 `activityFrame`） |
+| `mods/pet-sleep.js` | 模块 `pet-sleep`：小睡/睡觉/到点起（`snuggle`/`wakeOnTime` + `nap-tucked`/`sleep-nest`/`bedtime`） |
+| `mods/pet-listen.js` | 模块 `pet-listen`：椅子"听课"（`seated`/`finishListen` + `listen`） |
 | `mods/pet-idle.js` | 模块 `pet-idle`：眨眼/说话计时系统 + `idle-gate`/`idle-pick` 空闲调度 |
-| `mods/pet-eat.js` | 模块 `pet-eat`：吃东西反应 `eat-reaction`（旧 `mouth()`，监听 `pet:ate` 刺激） |
-| `mods/pet-touch.js` | 模块 `pet-touch`：触摸小冻 `tap-pet`（旧 `press('pet')`）与放下小冻 `drop-pet`（旧 `putDown('pet')`） |
+| `mods/pet-eat.js` | 模块 `pet-eat`：喂食 `feed` 与吃东西反应 `eat-reaction`（监听 `pet:ate`，旧 `mouth`） |
+| `mods/pet-bath.js` | 模块 `pet-bath`：洗澡/擦干（`wash`/`bathed` + `tap-bath`/`tap-soap`/`cloth-on`/`duck-on` 反射） |
+| `mods/pet-hurt.js` | 模块 `pet-hurt`：刀戳与重物砸落、`endLife`（`knife-on`/`pet-crush` 反射） |
+| `mods/dishes.js` | 模块 `dishes`：碗盘/杯子/水龙头/水池（`faucet`/`flush`/`checkWaterTarget`/`glassDrop` + 8 条拾取/放置/拖拽反射） |
+| `mods/pet-touch.js` | 模块 `pet-touch`：轻拍/放下/拒绝触碰/拖动起步（`tap-pet`/`drop-pet`/`refuse-touch`/`drag-pet-start`） |
+| `mods/ui-panels.js` | 模块 `ui-panels`：冰箱/信纸/封蜡/回信/命名表单/Esc/画线（`tapFridge`/`pour`/`hatch`/`openPaper` 等 + 17 条反射） |
+| `mods/room-fixtures.js` | 模块 `room-fixtures`：房间物件点击（`room-tap` 开关灯/窗/画/收音机/椅/床/书架/画板/风铃/花/盆栽…）与调光旋钮 `dial` |
+| `mods/room-items.js` | 模块 `room-items`：拿起/放回/`player-drop` 总入口（枕头、对调、装饰、柜袋、切菜、兜底摆放，向各领域转发嵌套刺激） |
+| `mods/study.js` | 模块 `study`：番茄钟（`scheduleBell`/`toggleStudy`/`studyTick` + `toggle-study` 反射） |
 | `17-main.js` | 主循环、恢复、多标签同步与启动（原 `13-main.js`；初始化前调用 `Modules.boot()`） |
 
 ## 相对上游 `index.html` 的改动（仅此几项）
@@ -52,21 +61,22 @@
 1. `<style>` → `styles.css`；两个图标 data URI 与内嵌 MP3 → `assets/` 独立文件，音乐改为 `new Audio('assets/music.mp3')`
 2. 脚本按功能段拆成多个文件；去掉原脚本中间两处不生效的 `'use strict';`（不在指令序言位置，原本就是空语句）和作者分段用的 `;` 行
 3. CSP 调整为：`script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src 'self' data:`
-4. **行为解耦**：原 `08-runtime.js` 的 `routine()` 全部分支已迁出为内核规则（见下节）；`routine()` 本体只剩一行 `Npc.tick()`。原 `approachPlate()` 由 `pet-meal` 模块的生成器行为 `meal-on-plate` 替代；原 `mouth()` 由 `pet-eat` 的反射脚本 `eat-reaction` 替代，`feed()`/`eatPlate()`/`glassDrop()` 改为发出 `pet:ate` 刺激；`press()` 的 `'pet'`/`'ball'` 分支与 `putDown()` 的 `'pet'` 分支改为发出 `player:tap-pet`/`player:throw-ball`/`player:drop-pet` 刺激，分别由 `pet-touch`、`pet-ball` 的反射脚本承接。`enter()` 与其余交互（`wash`/`bathed`/`poke`/`bothered` 等）本阶段仍留在 `legacy-world`
+4. **行为与交互全面解耦**：原 `08-runtime.js` 的 `routine()` 全部分支迁为内核规则（`routine()` 只剩 `Npc.tick()`）；原 `11-actions.js` 的 `press()`/`putDown()`/`glassDrop()`/`dishDrop()`/`wash()`/`bathed()`/`cook()`/`bake()`/`tapFridge()`/`openPaper()`/`endLife()`/`feed()`/`eatPlate()` 等全部交互与动作实现迁入 `mods/` 模块（反射脚本 + 动作原语），`12-study` 的番茄钟与手势副作用也改为刺激（`ui:paper-ink`、`room:dial`、`pet:refuse-touch`、`player:drag-*`、`dishes:drag-*` 等）。`press`/`putDown` 只剩“命中判断 → 发出哪个刺激”的解码；`11-actions.js` 末尾保留一组旧全局函数名的薄转发（`Npc.act`），供外部脚本/控制台沿用旧名字。仍留在 `legacy-world` 的是：世界状态与生活模型（02）、渲染/美术/音频、DOM 面板与 `show()`、世界几何与摆放算法（`hit`/`place`/`moveSpot`/`findDecor`…）、`check()`/`loop()`/`resume()`/`syncHouse()` 等世界时钟与存档同步，以及纯视图层手势（相机缩放/平移、名牌长按与跟随、悬停光标、小窗/PiP 的 `takeOutside`/`backHome`）
 
 其余代码逐行保留（拆分时已用脚本比对 5125 行完全一致，并在 Chromium 中对比了首屏渲染与"开冰箱→放模具→倒液体→放回→关门→冷冻完成→取名"流程的状态快照，结果一致）。
 
 ## 行为内核与模块
 
 - **模块宿主 `Modules`**：`defineModule({ id, version, requires, setup(api) })`，按 `requires` 拓扑排序后依次 `setup`（`Modules.boot()` 在 `17-main.js` 初始化前调用）；`api` 提供 `events`（on/once/off/emit）、`save.slice(ns, { version, defaults, migrate })`（读写 `g.mods[ns]`，独立版本迁移）、`npc`（内核）。
-- **上下文 `ctx`**（`NpcCtx.build()`）：内核每条规则判定的当下构建的冻结只读快照——`time(wall/frame)`、`world`（盘碗/舞台/生病/过热/昼夜/番茄钟/`favorites`…）、`self`（位置/姿态/是否移动/`since`）、`npc`（`mealMove`/`mealAt`/`running`/`volley`/`refusing` 与 `nextAct`/`nextTalk`/`nextBlink`/`listenUntil`/`untilWake`/`napUntil`/`restedUntil` 计时器）、`player`（`panel`/`dragging`/`dragKind`/`dragMoved`/`carry`/`away`/`zoom`）、`p`（`perceptProvider` 注册的惰性感知，每个 ctx 只算一次）、`rng`、`emit`、`act`（动作原语）。行为脚本只读 ctx，改状态只能走 `ctx.act.*` / `ctx.emit`。
+- **上下文 `ctx`**（`NpcCtx.build()`）：内核每条规则判定的当下构建的冻结只读快照——`time(wall/frame)`、`world`（盘碗/舞台/生病/过热/昼夜/番茄钟/`favorites`…）、`self`（位置/姿态/是否移动/`since`）、`npc`（`mealMove`/`mealAt`/`running`/`volley`/`refusing` 与 `nextAct`/`nextTalk`/`nextBlink`/`listenUntil`/`untilWake`/`napUntil`/`restedUntil` 计时器）、`player`（`panel`/`dragging`/`dragKind`/`dragMoved`/`carry`/`away`/`zoom`）、`p`（`perceptProvider` 注册的惰性感知，每个 ctx 只算一次）、`rng`、`emit`、`stimulus(type, data)`（脚本内发嵌套刺激）、`act`（动作原语）。行为脚本只读 ctx，改状态只能走 `ctx.act.*` / `ctx.emit` / `ctx.stimulus`。
 - **内核 `Npc` 的规则表**：`behavior({ id, order, when, guard?, run })` 与 `system({ id, order, when?, run(ctx) })` 统一按 `order` 升序排序，`Npc.tick()` 每帧按序执行：
   - `system`：每拍条件成立就执行，**不接管**本拍，继续后续规则（对应旧 routine 里 `return` 之前的步骤，如 `updateMotion()`、眨眼、talk 计时）
   - `behavior`：轮到自己时，若自己是挂起中的活动行为则先查 `guard`（失败即取消）；否则 `when(ctx)` 成立就启动，**接管本拍**（等价旧 routine 的 `return`），后续规则本拍不再执行
   - 生成器脚本：普通函数调用即时生效；`yield ctx.act.waitUntil(pred)` / `yield ctx.act.wait(ms)` 挂起，`pred` 每拍拿到**当场重建的新 ctx**，成立时把真值交回脚本；同步 `return false` 表示只观察不接管本拍。同一时刻只保留一个挂起中的行为
 - **规则顺序（= 旧 `routine()` 逐行顺序）**：`10 ball-landing(sys) → 20 awake-guard → 30 drag-guard → 40 listen → 50 ambient-blink(sys) → 60 nap-tucked → 70 ill-guard → 80 fridge-hidden-guard → 90 motion(sys) → 95 activity-progress(sys) → 100 sleep-nest → 110 meal-stale → 111 meal-on-plate → 115 walk-guard → 120 busy-guard → 130 bedtime → 140 ambient-talk(sys) → 150 idle-gate → 160 idle-pick`
-- **反射层（对刺激的同步反应）**：`Npc.reflex({ id, on, order?, when?, run(ctx, data) })` 注册反射，`on` 为一个或多个刺激类型；`Npc.stimulus(type, data)` 在事件发生的当下**同步**按 `order` 依次执行匹配的反射（`when(ctx, data)` 可选），每条反射拿到当场新建的 ctx，返回触发的反射数。反射脚本可为普通函数或生成器脚本，但**不得 yield 等待**（跨帧反应请写成 behavior，用 `yield ctx.act.waitForStimulus(type)` 在脚本里等刺激，恢复值是 `{ seq, type, data }`；刺激日志保留最近 200 条）。当前刺激：`pet:ate {food, served}`（喂到嘴边/喝到水/吃到盘里的饭）、`player:tap-pet`、`player:drop-pet {x, y, over, target}`、`player:throw-ball`
-- **常用动作原语/动词**（`ctx.act.*`）：内核 `waitUntil(pred)` / `wait(ms)` / `waitForStimulus(matcher)`；`npc-core` `settle(k, immediate?, pt?)`、`goTo`（`settle` 别名）、`activity(k, auto?, immediate?)`、`stopActivity()`、`wake()`、`moveHome(k, x, y)`、`emote('happy'|'sulk')`、`say()`、`sound(id)`、`save()`、`flarePet(dy, kind, n)`；各模块另带本领域动词（`blink`/`talk`/`nextActIn`/`studySit`、`finishListen`、`wakeOnTime`/`snuggle`、`eatFromDish`/`mealMove`、`recallBall`/`throwBallToPet`/`rollBall`、`panOff`/`washOff`/`runOff`/`bothered`…）
+- **反射层（对刺激的同步反应）**：`Npc.reflex({ id, on, order?, when?, run(ctx, data) })` 注册反射，`on` 为一个或多个刺激类型；`Npc.stimulus(type, data)` 在事件发生的当下**同步**按 `order` 依次执行匹配的反射（`when(ctx, data)` 可选），每条反射拿到当场新建的 ctx，返回触发的反射数。反射脚本可为普通函数或生成器脚本，但**不得 yield 等待**（跨帧反应请写成 behavior，用 `yield ctx.act.waitForStimulus(type)` 在脚本里等刺激，恢复值是 `{ seq, type, data }`；刺激日志保留最近 200 条）。反射脚本里可用 `ctx.stimulus(...)` 发嵌套刺激做领域转发（如 `player:drop` → `kitchen:drop-food` / `dishes:drop-dish` / `player:drop-pet` …）。`Npc.act(name, ...args)` 供 tick 之外调用已注册动作（legacy 适配层与模块间调用）。
+- **刺激清单（按领域，共 40+ 种）**：`player:tap-pet`、`player:drop-pet`、`player:drop {k,x,y,fly,gesture}`、`player:throw-ball`、`player:drag-ball`、`player:drag-pet-start`、`player:drag-food`；`pet:ate {food,served}`、`pet:tap-bath`、`pet:tap-soap`、`pet:cloth-on`、`pet:duck-on`、`pet:knife-on`、`pet:crush`、`pet:refuse-touch`、`pet-ball:recall-tap`；`kitchen:tap-stove`、`kitchen:tap-oven`、`kitchen:pan-off`、`kitchen:pickup-food`、`kitchen:drop-food`；`dishes:tap-sink`、`dishes:tap-cab`、`dishes:pickup-plate`、`dishes:pickup-glass`、`dishes:pickup-puddle`、`dishes:drop-glass`、`dishes:drop-dish`、`dishes:drop-puddle`、`dishes:drag-glass`、`dishes:drag-dish`；`items:pickup {k,kind}`、`items:return-tap`；`room:tap {k,x,y}`、`room:dial {phase,x,y,gesture}`；`ui:tap-fridge`、`ui:fridge-tap`、`ui:paper-tap`、`ui:seal-tap`、`ui:reply-tap`、`ui:panel-close`、`ui:open-paper`、`ui:open-seal`、`ui:letter-drop`、`ui:paper-ink`、`ui:fridge-panel-drop`、`ui:fridge-drag-take`、`ui:submit-name`、`ui:pick-gender`、`ui:escape`；`study:toggle-study`
+- **动作原语（75 个，`ctx.act.*` / `Npc.act`）**：内核 `waitUntil` / `wait` / `waitForStimulus`；`npc-core` `stopActivity`/`wake`/`settle`/`goTo`/`updateMotion`/`enter`/`moveHome`/`save`/`sound`/`flarePet`；`pet-affect` `talk`/`say`/`happy`/`sulk`/`emote`/`runOff`/`bothered`/`celebratePeace`/`noticeMeal`；`pet-core` `haltMotion`；`kitchen` `hot`/`panOff`/`onPan`/`takeFood`；`pet-meal` `serve`/`pauseServing`/`eatFromDish`/`markMealMove`/`clearMealMove`/`mealCooldown`；`pet-ball` `restBall`/`launchBall`/`dropBall`/`playBall`/`cancelBallPlay`；`pet-activity` `activity`；`pet-sleep` `wakeOnTime`/`snuggle`；`pet-listen` `seated`/`finishListen`；`pet-idle` `blink`/`nextActIn`/`studySit`；`pet-eat` `feed`/`eat`/`notice`/`care`/`isIll`/`isListening`/`fallStill`/`restAt`/`reconcile`；`pet-bath` `wash`/`bathed`；`dishes` `faucet`/`checkWaterTarget`/`flush`/`glassDrop`；`pet-hurt` `endLife`；`pet-touch` `blinkFor`/`fluff`/`haltWalk`/`leaveListen`；`ui-panels` `tapFridge`/`pour`/`hatch`/`openPaper`/`leaveLetter`/`fileLetter`；`study` `scheduleBell`/`toggleStudy`/`studyTick`
 
 ### 写一个行为/反射脚本
 
@@ -107,13 +117,21 @@ Modules.defineModule({
 ## 测试（行为等价性 + 内核单测）
 
 ```bash
-node --test        # 或 npm test；54 项，约 12 秒
+node --test        # 或 npm test；65 项，约 15 秒
 ```
 
 - `tests/harness/` — Node vm 沙箱（假 DOM / 可拨动双时钟 / 种子化 `Math.random` / 假计时器），无浏览器即可驱动真实 `loop()`、派发指针点击与拖拽
 - `tests/harness/fixtures/baseline-2.12.8.js` — 冻结的上游 v2.12.8 原始脚本（唯一改动：内嵌 base64 音乐换成 `assets/music.mp3` 路径），作为「最初版本」基线
-- `tests/equivalence.test.js` — 同一场景在 baseline 与当前 `web/` 上逐帧/每 0.5s 比较完整快照（`g` 存档、`pet`、`room`、`panel`、`drag`）：启动状态、模块与规则表、10 分钟空闲 ×3 种子、上菜吃饭（地板 ×5 种台面、冰箱藏身）、5 种打断、6 分钟事件模糊测试 ×4 种子，每条迁出分支的专项场景（球接/漏、画画 7400ms、玩球 750ms、听课、藏冰箱到点出门、番茄钟 study、到点睡觉→小睡→醒来回信），以及迁移为刺激/反射的交互场景（喂食：手喂/饮品/杯喂水/听书时喂/生蛋生病；轻拍小冻 8 种状态；把小冻放到各处：垫子/椅子/浴缸/床/画板/冰箱/盘边/书桌盘/炉灶/窝后缝隙/闹别扭/生病；点球抛/收/滚；闹别扭的小冻吃下盘里的饭和解）
-- `tests/kernel.test.js` — 模块宿主（依赖/循环/事件/存档切片）、ctx（冻结/惰性感知/emit）、内核（behavior 顺序与接管、system 不接管与 when、活动行为在自身 order 槽推进、wait/waitUntil、guard 取消与重启、注册校验、错误）、反射（stimulus 顺序/新 ctx/同步限制/注册校验）与 `waitForStimulus` 单测
+- `tests/equivalence.test.js` — 同一场景在 baseline 与当前 `web/` 上逐帧/每 0.5s 比较完整快照（`g` 存档、`pet`、`room`、`panel`、`carry`、`drag`）：启动状态、模块与规则表、10 分钟空闲 ×3 种子、上菜吃饭（地板 ×5 种台面、冰箱藏身）、5 种打断、6 分钟事件模糊测试 ×4 种子；自主行为专项（球接/漏、画画 7400ms、玩球 750ms、听课、藏冰箱到点出门、番茄钟 study、到点睡觉→小睡→醒来回信）；交互专项——喂食 5 种路径、轻拍小冻 8 种状态、放下小冻 12 种目的地、点球 3 分支、闹别扭吃盘饭和解、房间物件点击 30+ 次、洗澡/肥皂/布与鸭子、碗柜/水槽/接水/冲洗/玻璃杯与盘子、烤箱/平底锅/蛋托/上菜/烹饪/冰箱、枕头/对调/柜袋/切菜/散落物、刀戳 5 次致死与重物砸落、冰箱货架点击与拖出、信纸画线与撤销、封蜡/回信、Esc、取名表单、拒绝触碰、拖醒/拖热锅/拖杯/拖球/拖盘心菜/拖盘沿/调光旋钮、蛋阶段托盘与杯子拖拽
+- `tests/kernel.test.js` — 模块宿主（依赖/循环/事件/存档切片）、ctx（冻结/惰性感知/emit）、内核（behavior 顺序与接管、system 不接管与 when、活动行为在自身 order 槽推进、wait/waitUntil、guard 取消与重启、注册校验、错误）、反射（stimulus 顺序/新 ctx/同步限制/注册校验/嵌套刺激）、`Npc.act` 与 `waitForStimulus` 单测
+
+### 端到端 UI 自动化（真实 Chromium 输入）
+
+```bash
+npm run test:e2e                      # 无头运行；可用 -- --out DIR 指定截图目录、-- --headed 显示窗口
+```
+
+`tests/e2e/browser-e2e.mjs` 不依赖 npm 包，直接用 Chrome DevTools Protocol 驱动本机 Chrome/Chromium（可用 `CHROME=/path/to/chrome` 指定）：启动内置静态服务器 → 用 `Input.dispatchMouseEvent`/`Input.dispatchKeyEvent`/`Input.insertText` 派发**受信任的真实鼠标/键盘输入**，走完 开冰箱 → 点托盘孵化 → 真 DOM 表单取名（输入/选性别/确认）→ 点小冻 → 开冰箱把食材拖到小冻身上喂食 → 把小冻拖进浴缸并点浴缸洗澡 → 拖调光旋钮 → 点日历并用 Esc 关闭 全流程，逐步断言游戏状态与刺激计数、收集控制台错误，并用 `Page.captureScreenshot` 存下各步截图（默认在临时目录，运行结束会打印路径）。
 
 ## 运行与构建
 

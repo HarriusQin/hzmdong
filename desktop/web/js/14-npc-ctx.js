@@ -59,7 +59,7 @@ const NpcCtx = (() => {
     });
   }
 
-  function build({ perceptDefs, act }) {
+  function build({ perceptDefs, act, stimulus }) {
     const base = {
       time: Object.freeze({ wall: now, frame: t }),
       world: snapshotWorld(),
@@ -81,6 +81,7 @@ const NpcCtx = (() => {
     base.p = Object.freeze(p);
     base.rng = () => Math.random();
     base.emit = (type, data) => Modules.events.emit(type, data);
+    base.stimulus = (type, data) => stimulus(type, data);
     base.act = act;
     return Object.freeze(base);
   }

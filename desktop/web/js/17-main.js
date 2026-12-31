@@ -18,9 +18,9 @@ function resume(){
  }
  if(hasTouched){beginSound();if(room.wet)flowSound('shower',1560);if(room.tap)flowSound('tapWater',2450);if(room.stove)flowSound('sizzle',3850)}
  check()
- if(paused&&now-paused>22000&&live()&&!panel&&!listening()&&!away&&!(pet.at==='bed'&&now<g.restedUntil)&&!tuckedIn()){carry=null;stopActivity();enter()}
+ if(paused&&now-paused>22000&&live()&&!panel&&!listening()&&!away&&!(pet.at==='bed'&&now<g.restedUntil)&&!tuckedIn()){carry=null;Npc.act('stopActivity');Npc.act('enter')}
  if(room.bellPending){room.bellPending=false;room.bell=t+4200;flare(...off('timer',332,186),'twinkle',9)}
- scheduleBell();paused=0
+ Npc.act('scheduleBell');paused=0
 }
 sky.addEventListener('pointerdown',onDown);sky.addEventListener('pointermove',onMove);sky.addEventListener('pointerup',onUp);
 window.addEventListener('blur',cancelNameGesture)
@@ -47,39 +47,39 @@ function syncHouse(next){
   }
  }
  g=next;reconcileFixtures()
- if(wasUpset&&!g.refuses&&live()&&before==='live'&&gen===g.generation)celebratePeace()
- if(stowed('ball'))cancelBallPlay()
+ if(wasUpset&&!g.refuses&&live()&&before==='live'&&gen===g.generation)Npc.act('celebratePeace')
+ if(stowed('ball'))Npc.act('cancelBallPlay')
  if(anchor&&prior!==loc(anchor).join()&&!pet.move&&!away&&live())[pet.x,pet.y]=place(pet.at)
  if(typeof g.dishDrawerOpen==='boolean')room.cab=g.dishDrawerOpen?3:-1
  if(live()&&!away&&oldNap!==g.napUntil){
-  stopActivity()
-  if(g.napUntil){settle('sleep',true);pet.talk=pet.jump=pet.smile=0}
-  else if(pet.at==='sleep')settle('bed',true)
+  Npc.act('stopActivity')
+  if(g.napUntil){Npc.act('settle','sleep',true);pet.talk=pet.jump=pet.smile=0}
+  else if(pet.at==='sleep')Npc.act('settle','bed',true)
  }
- if(onHeat&&!g.heatAt||wasCook!==g.pan&&!g.fry)hot(false)
- if(g.fry>0&&!room.stove)hot(true)
- checkWaterTarget()
- if(g.heatAt&&!onHeat){stopActivity();settle('pan',true);hot(true)}
- if(onHeat&&!g.heatAt&&pet.at==='pan'&&live())settle('rug',true)
+ if(onHeat&&!g.heatAt||wasCook!==g.pan&&!g.fry)Npc.act('hot',false)
+ if(g.fry>0&&!room.stove)Npc.act('hot',true)
+ Npc.act('checkWaterTarget')
+ if(g.heatAt&&!onHeat){Npc.act('stopActivity');Npc.act('settle','pan',true);Npc.act('hot',true)}
+ if(onHeat&&!g.heatAt&&pet.at==='pan'&&live())Npc.act('settle','rug',true)
  if(g.stage!==before||g.generation!==gen){
   hideName()
   if(away)backHome()
-  
-  stopActivity();drag=carry=null;faucet(false);hot(false);wash(false)
-  show(g.stage==='name'?'name':'');enter()
+
+  Npc.act('stopActivity');drag=carry=null;Npc.act('faucet',false);Npc.act('hot',false);Npc.act('wash',false)
+  show(g.stage==='name'?'name':'');Npc.act('enter')
  }
- check();scheduleBell()
+ check();Npc.act('scheduleBell')
 }
 window.addEventListener('storage',e=>{if(e.key===SLOT&&e.newValue)syncHouse(JSON.parse(e.newValue))})
 window.addEventListener('pageshow',e=>{if(e.persisted)syncHouse(initial())})
 window.addEventListener('resize',sizeGame);window.visualViewport?.addEventListener('resize',sizeGame)
 window.visualViewport?.addEventListener('scroll',sizeGame);
-document.addEventListener('keydown',ev=>{if(ev.key==='Escape'){if(!panel&&miniKinds.includes(away)){backHome();return}cancelNameGesture();if(panel==='fridge')tapFridge();else if(panel==='paper')leaveLetter();else if(panel!=='name')show('');carry=null;if(zoom!==1)changeZoom(1,0,0)}})
+document.addEventListener('keydown',ev=>{if(ev.key==='Escape')Npc.stimulus('ui:escape',{})})
 Modules.boot();
 sizeGame()
 reconcileFixtures()
-if(g.layout.ball&&(!g.surfaces.ball||zoneOf('ball')==='floor'&&!balconyClear('ball',...g.layout.ball,8)))restBall(...g.layout.ball)
-enter();check();show(g.stage==='name'?'name':g.stage==='start'&&g.open?'fridge':'')
+if(g.layout.ball&&(!g.surfaces.ball||zoneOf('ball')==='floor'&&!balconyClear('ball',...g.layout.ball,8)))Npc.act('restBall',...g.layout.ball)
+Npc.act('enter');check();show(g.stage==='name'?'name':g.stage==='start'&&g.open?'fridge':'')
 if(g.fry>0)room.stove=true;
 // Older rooms permitted small things over the dial and the new handle.
 for(const key of placedKeys()){
@@ -100,4 +100,4 @@ for(const key of placedKeys()){
  if(isDish(key)){g[key].x=pos[0];g[key].y=pos[1]}else flatLayout(key,...pos)
 }
 room.cab=g.dishDrawerOpen?3:-1
-save(g);scheduleBell();redraw();requestAnimationFrame(loop);
+save(g);Npc.act('scheduleBell');redraw();requestAnimationFrame(loop);

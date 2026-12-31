@@ -1,19 +1,14 @@
-// 模块：pet-touch — 玩家触摸/安置小冻的请求：轻拍（player:tap-pet）与放下（player:drop-pet）
+// 模块：pet-touch — 玩家触摸/安置小冻的请求：轻拍、放下、拒绝触碰、拖动起步
 Modules.defineModule({
   id: 'pet-touch',
-  version: '1.0.0',
-  requires: ['npc-core', 'pet-core', 'pet-meal', 'pet-listen', 'pet-idle'],
+  version: '1.1.0',
+  requires: ['npc-core', 'pet-core', 'pet-affect', 'pet-meal', 'pet-listen', 'pet-idle', 'pet-bath', 'kitchen'],
   setup(api) {
     const panFree = () => !g.pan && !g.layout.pan;
 
     api.npc.action('blinkFor', ms => { pet.blink = t + ms; });
     api.npc.action('fluff', ms => { room.fluff = t + ms; });
     api.npc.action('haltWalk', () => { pet.move = null; pet.at = 'rest'; room.mealMove = false; });
-    api.npc.action('panOff', () => panOff());
-    api.npc.action('washOff', () => wash(false));
-    api.npc.action('runOff', () => runOff());
-    api.npc.action('bothered', () => bothered());
-    api.npc.action('onPan', () => onPan());
     api.npc.action('leaveListen', () => { pet.at = 'rest'; });
 
     // 旧 press('pet')：按状态依次：听书→结束；窝里→戳醒；锅热→关火；洗澡→关水；
@@ -26,7 +21,7 @@ Modules.defineModule({
           c.act.wake(); c.act.blinkFor(125); c.act.fluff(500); c.act.sound('rustle'); c.act.save(); return;
         }
         if (c.world.heat) { c.act.panOff(); c.act.sound('tap'); c.act.save(); return; }
-        if (c.world.wet && c.self.at === 'bath') { c.act.washOff(); c.act.sound('tap'); c.act.save(); return; }
+        if (c.world.wet && c.self.at === 'bath') { c.act.wash(false); c.act.sound('tap'); c.act.save(); return; }
         if (c.world.refusing) { c.act.runOff(); c.act.save(); return; }
         if (c.world.ill) { c.act.sound('tap'); c.act.flarePet(-18, 'steam', 2); c.act.save(); return; }
         c.act.wake();
@@ -80,6 +75,21 @@ Modules.defineModule({
           }
           c.act.moveHome(destination, x, y);
         } else c.act.sound('tap');
+      },
+    });
+
+    // 旧 refusedTouch()：闹别扭时触碰→（洗澡中）关水，否则跑开
+    api.npc.reflex({
+      id: 'refuse-touch', on: 'pet:refuse-touch', order: 10,
+      run: function* (c) { if (room.wet && pet.at === 'bath') c.act.wash(false); else c.act.runOff(); },
+    });
+
+    // 旧 onMove：开始拖小冻→窝里被拖醒；锅热时先关火（check 可能把拖拽打断）
+    api.npc.reflex({
+      id: 'drag-pet-start', on: 'player:drag-pet-start', order: 10,
+      run: function* (c) {
+        if (tuckedIn()) { now = Date.now(); c.act.wake(); }
+        if (g.heatAt) { now = Date.now(); check(); if (!drag) return; c.act.panOff(); }
       },
     });
   },

@@ -2,14 +2,13 @@
 // 对应旧 routine() 的 blink、talk、idle-gate、idle-pick 分支。
 Modules.defineModule({
   id: 'pet-idle',
-  version: '1.0.0',
-  requires: ['npc-core'],
+  version: '1.1.0',
+  requires: ['npc-core', 'pet-affect'],
   setup(api) {
     const pickOf = (rng, arr) => arr[Math.floor(rng() * arr.length)];
     const between = (rng, a, b) => a + (b - a) * rng();
 
     api.npc.action('blink', () => { pet.blink = t + 145; pet.nextBlink = t + between(Math.random, 2300, 5050); });
-    api.npc.action('talk', () => talk());
     api.npc.action('nextActIn', ms => { pet.nextAct = t + ms; });
     api.npc.action('studySit', () => { pet.at = 'study'; pet.since = t; });
 

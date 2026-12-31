@@ -49,6 +49,24 @@ function assertKernelRan(game, { started = 0, completed = 0, cancelled = 0 } = {
   return info;
 }
 
+function pressKey(game, key) {
+  for (const fn of game.env.docListeners.get('keydown') || []) {
+    fn({ key, code: '', repeat: false, isComposing: false, ctrlKey: false, altKey: false, metaKey: false, preventDefault() {} });
+  }
+}
+
+// Pointer drag while a modal panel is open: paperView maps client coords 1:1 to 464x400.
+function dragModal(game, x0, y0, x1, y1, { steps = 8, framesPerStep = 1 } = {}) {
+  game.pointer('pointerdown', x0, y0);
+  for (let i = 1; i <= steps; i++) {
+    game.step(framesPerStep);
+    game.pointer('pointermove', x0 + (x1 - x0) * i / steps, y0 + (y1 - y0) * i / steps);
+  }
+  game.step(framesPerStep);
+  game.pointer('pointerup', x1, y1);
+  return game;
+}
+
 test('boot: initial state is identical to the upstream baseline', () => {
   for (const seed of [1, 42, 99]) {
     assert.strictEqual(
@@ -265,8 +283,9 @@ test('modules: all rule modules booted and rules registered in legacy routine or
   const game = createGame('web', { seed: 1 });
   const mods = JSON.parse(game.run('JSON.stringify(Modules.list())')).map(m => m.id);
   assert.deepStrictEqual(mods, [
-    'legacy-world', 'npc-core', 'pet-core', 'pet-meal', 'pet-ball',
-    'pet-activity', 'pet-sleep', 'pet-listen', 'pet-idle', 'pet-eat', 'pet-touch',
+    'legacy-world', 'npc-core', 'pet-affect', 'pet-core', 'kitchen', 'pet-meal',
+    'pet-ball', 'pet-activity', 'pet-sleep', 'pet-listen', 'pet-idle', 'pet-eat',
+    'pet-bath', 'pet-hurt', 'dishes', 'pet-touch', 'ui-panels', 'room-fixtures', 'room-items', 'study',
   ]);
   const info = JSON.parse(game.run('JSON.stringify(Npc.inspect())'));
   assert.deepStrictEqual(info.systems, [
@@ -277,7 +296,18 @@ test('modules: all rule modules booted and rules registered in legacy routine or
     'fridge-hidden-guard', 'sleep-nest', 'meal-stale', 'meal-on-plate',
     'walk-guard', 'busy-guard', 'bedtime', 'idle-gate', 'idle-pick',
   ]);
-  assert.deepStrictEqual(info.reflexes, ['throw-ball', 'eat-reaction', 'tap-pet', 'drop-pet']);
+  assert.deepStrictEqual(info.reflexes, [
+    'tap-stove', 'tap-oven', 'pan-off', 'pickup-food', 'drop-food', 'drag-food',
+    'throw-ball', 'recall-tap', 'drag-ball', 'drop-ball', 'eat-reaction',
+    'tap-bath', 'tap-soap', 'cloth-on', 'duck-on',
+    'drop-glass', 'drop-dish', 'drop-puddle', 'tap-sink', 'pickup-plate', 'pickup-glass',
+    'pickup-puddle', 'tap-cab', 'drag-glass', 'drag-dish',
+    'knife-on', 'pet-crush', 'tap-pet', 'drop-pet', 'refuse-touch', 'drag-pet-start',
+    'tap-fridge', 'fridge-tap', 'paper-tap', 'seal-tap', 'reply-tap', 'panel-close',
+    'open-paper', 'open-seal', 'letter-drop', 'paper-ink', 'fridge-panel-drop',
+    'fridge-drag-take', 'submit-name', 'pick-gender', 'escape',
+    'room-tap', 'dial', 'pickup', 'return-tap', 'player-drop', 'toggle-study',
+  ]);
 });
 
 test('ball: landing resolves as catch or rest exactly like baseline', () => {
@@ -633,4 +663,475 @@ test('meal: a refusing pet reconciles with the player by eating a served plate',
     if (mode === 'web') assertKernelRan(game, { started: 1, completed: 1 });
   }
   assertSame('reconcile', snaps.baseline, snaps.web);
+});
+
+// ---------------------------------------------------------------------------
+// Remaining interactions migrated to domain modules (room-fixtures, ui-panels,
+// pet-bath, dishes, kitchen, room-items, pet-hurt, gesture stimuli).
+
+test('fixtures: tapping room objects matches baseline', () => {
+  const snaps = {};
+  for (const mode of ['baseline', 'web']) {
+    const game = liveGame(mode, 42);
+    const out = [];
+    const step = n => { for (let i = 0; i < n; i++) { game.step(1); out.push(game.snapshot()); } };
+    const tap = (k, x = 0, y = 0) => { game.run(`press(${JSON.stringify(k)}, ${x}, ${y})`); step(20); };
+
+    tap('lamp'); tap('window'); tap('picture'); tap('radio'); tap('radio');
+    tap('pillow'); tap('pillow'); tap('drawer'); tap('drawer');
+    tap('chime'); tap('flowers', 301, 386); tap('flowers', 301, 386);
+    tap('potted', 146, 384); tap('potted', 146, 384);
+    tap('shelf'); tap('board'); tap('coaster');
+    game.run('g.lightDial = 0.5'); tap('clock');
+    tap('window');
+
+    game.run("settle('chair', true)"); step(2);
+    tap('book0'); tap('book0'); tap('books');
+    game.run("settle('draw', true)"); step(2);
+    tap('sketch'); tap('sketch');
+    game.run("settle('rug', true)"); step(2);
+    tap('sketch');
+
+    game.run("settle('sleep', true)"); step(2);
+    tap('bed');
+
+    tap('calendar'); tap('floor');          // 打开日历面板 → 面板任意处关闭
+    tap('fridge'); tap('door');             // 开关冰箱面板
+    tap('timer'); tap('timer');             // 番茄钟开/关
+    game.run("settle('chair', true)"); step(2);
+    tap('chair');
+    tap('counter'); tap('floor'); tap('desk'); tap('basin');   // 兜底：只 save
+
+    snaps[mode] = out;
+    if (mode === 'web') {
+      const info = assertKernelRan(game);
+      assert.ok(info.stats.stimuli >= 30, 'fixture stimuli: ' + info.stats.stimuli);
+      assert.ok(info.reflexes.includes('room-tap'));
+    }
+  }
+  assertSame('fixtures', snaps.baseline, snaps.web);
+});
+
+test('bath: taps, soap and cloth/duck drops match baseline', () => {
+  const snaps = {};
+  for (const mode of ['baseline', 'web']) {
+    const game = liveGame(mode, 42);
+    const out = [];
+    const step = n => { for (let i = 0; i < n; i++) { game.step(1); out.push(game.snapshot()); } };
+    const state = () => JSON.parse(game.snapshot());
+
+    game.run("press('tub', 0, 0)"); step(20);        // 开淋浴（小冻不在浴缸：只开湿）
+    assert.strictEqual(state().room.wet, true);
+
+    game.run("settle('bath', true); room.wet = true;"); step(2);
+    game.run("press('shower', 0, 0)"); step(20);     // 再点：关水
+    assert.strictEqual(state().room.wet, false);
+
+    game.run("press('duck', 0, 0)"); step(20);       // 开淋浴 → 洗好（bathed）
+    let s = state();
+    assert.strictEqual(s.room.wet, true);
+    assert.ok(s.g.bath > 0);
+    assert.strictEqual(s.g.soaked, true);
+
+    game.run("press('soap', 40, 0)"); step(20);      // 放肥皂（湿身时再次 bathed）
+    game.run("press('soap', 90, 0)"); step(20);
+
+    game.run("putDown('cloth', pet.x, pet.y - 13, false, null)"); step(30);   // 浴中擦干
+    s = state();
+    assert.strictEqual(s.room.wet, false);
+    assert.strictEqual(s.g.soaked, false);
+    assert.strictEqual(s.room.fabric, 'cloth');
+    assert.ok(s.room.dry > 0);
+
+    game.run("putDown('coral', pet.x, pet.y - 13, false, null)"); step(30);
+    assert.strictEqual(state().room.fabric, 'coral');
+
+    game.run("putDown('duck', pet.x, pet.y - 13, false, null)"); step(30);    // 小鸭子陪玩
+    game.run("putDown('duck', 77, 298, false, null)"); step(10);              // 小鸭子回浴缸边
+    game.run("putDown('cloth', -33, 207, false, null)"); step(10);            // 布回挂钩
+
+    snaps[mode] = out;
+    if (mode === 'web') {
+      const info = assertKernelRan(game);
+      assert.ok(info.stats.stimuli >= 7, 'bath stimuli: ' + info.stats.stimuli);
+      for (const id of ['tap-bath', 'tap-soap', 'cloth-on', 'duck-on']) assert.ok(info.reflexes.includes(id), id);
+    }
+  }
+  assertSame('bath', snaps.baseline, snaps.web);
+});
+
+test('dishes: cabinet, sink, faucet fill/rinse, glass and plate drops match baseline', () => {
+  const snaps = {};
+  for (const mode of ['baseline', 'web']) {
+    const game = liveGame(mode, 42);
+    const out = [];
+    const step = n => { for (let i = 0; i < n; i++) { game.step(1); out.push(game.snapshot()); } };
+    const state = () => JSON.parse(game.snapshot());
+
+    game.run("press('cab', 0, 0)"); step(5);                    // 开碗柜
+    game.run("press('plate', 0, 0)"); step(5);                  // 拿起盘子
+    assert.strictEqual(state().carry, 'plate');
+    game.run("press('plate', 0, 0)"); step(5);                  // 再点放回
+    assert.strictEqual(state().carry, null);
+
+    game.run("g.tumbler.full = true; press('glass', 0, 0)"); step(5);   // 拿满杯
+    game.run("putDown('glass', 146, 384, false, null)"); step(20);      // 浇香草盆栽
+    assert.ok(state().room.lastHerb > 0);
+    game.run("putDown('glass', 163, 155, false, null)"); step(10);      // 空杯放进水槽
+    assert.strictEqual(state().g.tumbler.sink, true);
+
+    game.run("press('sink', 163, 150)"); step(80);              // 开水龙头接水
+    let s = state();
+    assert.strictEqual(s.g.tumbler.full, true);
+    assert.strictEqual(s.room.tap, false);
+
+    game.run("dockDish(g.plate, 'sink'); g.plate.dirty = true; g.plate.food = '';"); step(2);
+    game.run("press('sink', 163, 150)"); step(130);             // 冲洗脏盘子
+    s = state();
+    assert.strictEqual(s.g.plate.dirty, false);
+    assert.strictEqual(s.room.tap, false);
+
+    game.run("press('plate', 0, 0)"); step(5);                  // 从水槽拿起盘子
+    game.run("putDown('plate', 170, 200, false, null)"); step(10);   // 放进碗柜抽屉
+    assert.strictEqual(state().g.plate.where, 'drawer');
+
+    game.run("(()=>{const p=g.plate;dockDish(p,'room',239,300);p.surface='floor';p.dirty=false;p.food='';g.stock.veg='tomato';return serve('veg','plate')})()");
+    game.run("putDown('plate', pet.x, pet.y - 13, false, null)"); step(60);   // 把有饭的盘子递到嘴边
+    assert.strictEqual(state().g.plate.food, '');
+    game.run("putDown('plate', 163, 155, false, null)"); step(10);            // 脏盘放回水槽
+    assert.strictEqual(state().g.plate.where, 'sink');
+    game.run("g.tumbler.sink = false; g.tumbler.full = true; putDown('glass', pet.x, pet.y - 13, false, null)"); step(30);   // 满杯递到嘴边喝水
+    assert.strictEqual(state().g.tumbler.full, false);
+    game.run("putDown('glass', 163, 155, false, null)"); step(10);
+
+    game.run("g.stage = 'gone'; g.rinsing = false; g.drop = [232, 267]"); step(2);
+    game.run("putDown('puddle', 200, 300, false, null)"); step(10);           // 只剩小水洼
+    game.run("press('puddle', 0, 0)"); step(5);
+    assert.strictEqual(state().carry, 'puddle');
+    game.run("putDown('puddle', 163, 155, false, null)"); step(20);           // 水洼倒进水槽
+
+    snaps[mode] = out;
+    if (mode === 'web') {
+      const info = assertKernelRan(game);
+      assert.ok(info.stats.stimuli >= 12, 'dishes stimuli: ' + info.stats.stimuli);
+      for (const id of ['pickup-plate', 'pickup-glass', 'tap-sink', 'drop-glass', 'drop-dish', 'drop-puddle']) assert.ok(info.reflexes.includes(id), id);
+    }
+  }
+  assertSame('dishes', snaps.baseline, snaps.web);
+});
+
+test('kitchen: oven, pan, carton, serving and food drops match baseline', () => {
+  const snaps = {};
+  for (const mode of ['baseline', 'web']) {
+    const game = liveGame(mode, 42);
+    const out = [];
+    const step = n => { for (let i = 0; i < n; i++) { game.step(1); out.push(game.snapshot()); } };
+    const state = () => JSON.parse(game.snapshot());
+
+    game.run("press('oven', 0, 0)"); step(5);
+    game.run("press('oven', 0, 0)"); step(5);
+    game.run("putDown('loaf', 240, 190, false, null)"); step(20);       // 面包进烤箱
+    let s = state();
+    assert.strictEqual(s.g.oven, 'toast');
+    assert.ok(s.g.bake > 0);
+    game.run("press('oven', 0, 0)"); step(5);                           // 暂停烘焙
+    game.run("press('oven', 0, 0)"); step(5);                           // 继续
+    step(520);                                                          // 等烤好
+    assert.strictEqual(state().g.bake, 0);
+
+    game.run("putDown('solid', 238, 128, false, null)"); step(10);      // 番茄下锅
+    s = state();
+    assert.strictEqual(s.g.pan, 'tomato');
+    assert.ok(s.g.fry > 0);
+    assert.strictEqual(s.room.stove, true);
+    game.run("press('stove', 0, 0)"); step(5);                          // 关火（fry 变负）
+    assert.ok(state().g.fry < 0);
+    game.run("press('stove', 0, 0)"); step(5);                          // 再开火
+    assert.ok(state().g.fry > 0);
+    step(330);                                                          // 等煎好
+    game.run("press('fried', 0, 0)"); step(5);                          // 拿起煎好的菜
+    assert.strictEqual(state().carry, 'fried');
+    game.run("putDown('fried', 300, 300, false, null)"); step(10);      // 放到地上
+
+    game.run("putDown('egg0', 85, 138, false, null)"); step(10);       // 鸡蛋入蛋托
+    assert.strictEqual(state().room.docked, 'egg0');
+
+    game.run("(()=>{const p=g.plate;dockDish(p,'room',239,300);p.surface='floor';p.dirty=false;p.food=''})()");
+    game.run("putDown('veg', 239, 300, false, null)"); step(10);       // 上菜到盘子
+    const veg = state().g.plate.food;
+    assert.notStrictEqual(veg, '');
+    game.run("putDown('fruit', 239, 300, false, null)"); step(10);      // 盘子已满：放旁边
+    game.run("press('serving1', 0, 0)"); step(5);                       // 从盘子上拿起菜
+    assert.strictEqual(state().carry, 'serving1');
+    game.run("putDown('serving1', 238, 128, false, null)"); step(10);   // 直接下锅
+    assert.strictEqual(state().g.pan, veg);
+    game.run("putDown('liquid', 100, 200, false, null)"); step(10);     // 放回冰箱
+
+    snaps[mode] = out;
+    if (mode === 'web') {
+      const info = assertKernelRan(game);
+      assert.ok(info.stats.stimuli >= 15, 'kitchen stimuli: ' + info.stats.stimuli);
+      for (const id of ['tap-oven', 'tap-stove', 'drop-food', 'pickup-food']) assert.ok(info.reflexes.includes(id), id);
+    }
+  }
+  assertSame('kitchen', snaps.baseline, snaps.web);
+});
+
+test('items: pillow, pocket, decor, knife cutting and loose drops match baseline', () => {
+  const snaps = {};
+  for (const mode of ['baseline', 'web']) {
+    const game = liveGame(mode, 42);
+    const out = [];
+    const step = n => { for (let i = 0; i < n; i++) { game.step(1); out.push(game.snapshot()); } };
+    const state = () => JSON.parse(game.snapshot());
+
+    game.run("putDown('pillow', 473, 267, false, null)"); step(5);     // 枕头原位：无变化
+    game.run("putDown('pillow', 470, 300, false, null)"); step(5);     // 翻到里侧
+    assert.strictEqual(state().g.pillowInside, true);
+    game.run("putDown('pillow', 470, 267, false, null)"); step(5);
+    assert.strictEqual(state().g.pillowInside, false);
+
+    game.run("putDown('radio', 416, 220, false, null)"); step(10);     // 收音机与台灯对调
+    game.run("putDown('lamp', 200, 300, false, null)"); step(10);      // 台灯放到地上
+
+    game.run("press('cab', 0, 0)"); step(5);                           // 开碗柜
+    game.run("putDown('duck', 180, 220, false, null)"); step(10);      // 鸭子收进柜袋
+    const s = state();
+    assert.strictEqual(s.g.surfaces.duck, 'cab');
+    game.run("press('duck', 0, 0)"); step(5);                          // 从柜里拿起
+    assert.strictEqual(state().carry, 'duck');
+    game.run("press('floor', 200, 300)"); step(10);                    // 拿着鸭子点地 → 放下
+    assert.strictEqual(state().carry, null);
+    game.run("press('duck', 0, 0)"); step(5);                          // 再拿起
+    game.run("press('duck', 0, 0)"); step(5);                          // 放回原处
+
+    game.run("(()=>{g.foods=g.foods||{};g.foods.food1='tomato';flatLayout('food1',201,148,'board')})()"); step(2);
+    game.run("putDown('knife', 201, 148, false, null)"); step(10);     // 在砧板上切番茄
+    assert.strictEqual(state().g.foods.food1, 'sliceTomato');
+
+    game.run("putDown('potted', 146, 376, false, null)"); step(10);    // 盆栽放回原处
+    game.run("putDown('cloth', 200, 320, false, null)"); step(10);     // 布放在地上（兜底 putHere）
+
+    // 拿起/放回：布、刀、番茄
+    game.run("press('cloth', 0, 0)"); step(5);
+    assert.strictEqual(state().carry, 'cloth');
+    game.run("press('cloth', 0, 0)"); step(5);
+    game.run("press('knife', 0, 0)"); step(5);
+    assert.strictEqual(state().carry, 'knife');
+    game.run("press('knife', 0, 0)"); step(5);
+
+    snaps[mode] = out;
+    if (mode === 'web') {
+      const info = assertKernelRan(game);
+      assert.ok(info.stats.stimuli >= 15, 'item stimuli: ' + info.stats.stimuli);
+      for (const id of ['player-drop', 'pickup', 'return-tap']) assert.ok(info.reflexes.includes(id), id);
+    }
+  }
+  assertSame('items', snaps.baseline, snaps.web);
+});
+
+test('hurt: knife pricks and heavy-item crush match baseline', () => {
+  for (const [label, act] of [
+    ['knife', `(() => { for (let i = 0; i < 5; i++) putDown('knife', pet.x, pet.y - 13, false, null); })()`],
+    ['crush', "putDown('radio', pet.x, pet.y - 13, true, null)"],
+  ]) {
+    const snaps = {};
+    for (const mode of ['baseline', 'web']) {
+      const game = liveGame(mode, 42);
+      const out = [];
+      if (label === 'knife') {
+        for (let i = 0; i < 4; i++) {
+          game.run("putDown('knife', pet.x, pet.y - 13, false, null)");
+          for (let k = 0; k < 15; k++) { game.step(1); out.push(game.snapshot()); }
+        }
+        assert.strictEqual(JSON.parse(out[out.length - 1]).g.pricks, 4);
+        game.run("putDown('knife', pet.x, pet.y - 13, false, null)");
+      } else {
+        game.run(act);
+      }
+      for (let k = 0; k < 90; k++) { game.step(1); out.push(game.snapshot()); }
+      const last = JSON.parse(out[out.length - 1]);
+      assert.strictEqual(last.g.stage, 'gone');
+      snaps[mode] = out;
+      if (mode === 'web') {
+        const info = assertKernelRan(game);
+        assert.ok(info.stats.stimuli >= (label === 'knife' ? 5 : 1), 'hurt stimuli: ' + info.stats.stimuli);
+        for (const id of ['knife-on', 'pet-crush']) assert.ok(info.reflexes.includes(id), id);
+      }
+    }
+    assertSame('hurt-' + label, snaps.baseline, snaps.web);
+  }
+});
+
+test('ui: fridge panel, paper draft, escape key and name form match baseline', () => {
+  const snaps = {};
+  for (const mode of ['baseline', 'web']) {
+    const game = liveGame(mode, 42);
+    const out = [];
+    const step = n => { for (let i = 0; i < n; i++) { game.step(1); out.push(game.snapshot()); } };
+
+    game.run("press('fridge', 0, 0)"); step(5);                       // 开冰箱（活体宠物：看货架）
+    game.clickModal(120, 191); step(20);                              // 点货架上的 solid → 拿出并关门
+    let s = JSON.parse(out[out.length - 1]);
+    assert.strictEqual(s.panel, '');
+    assert.strictEqual(s.carry, 'solid');
+    game.run("press('solid', 0, 0)"); step(5);                        // 放回（已在手上：放回原处）
+    assert.strictEqual(JSON.parse(out[out.length - 1]).carry, null);
+
+    game.run("press('fridge', 0, 0)"); step(5);
+    pressKey(game, 'Escape'); step(10);                               // Esc 关闭冰箱面板
+    assert.strictEqual(JSON.parse(out[out.length - 1]).panel, '');
+
+    game.run("press('paper', 0, 0)"); step(5);                        // 打开便签纸面板
+    game.pointer('pointerdown', 150, 150, { pointerId: 31 });         // 纸上画一笔
+    game.pointer('pointermove', 200, 180, { pointerId: 31 });
+    game.pointer('pointerup', 200, 180, { pointerId: 31 });
+    step(5);
+    game.run("press('undo', 0, 0)"); step(5);                         // 撤销一笔
+    game.run("press('close', 0, 0)"); step(10);                       // 离开信纸
+    assert.strictEqual(JSON.parse(out[out.length - 1]).panel, '');
+
+    game.run("show('seal')"); step(2);
+    game.run("press('seal', 0, 0)"); step(5);                         // 没有信：封蜡面板关闭
+    assert.strictEqual(JSON.parse(out[out.length - 1]).panel, '');
+
+    game.run("g.letters = [{ id: 0, wake: 0 }]; show('reply')"); step(2);
+    game.run("press('reply', 0, 0)"); step(2);                        // 刚打开：太早，忽略
+    assert.strictEqual(JSON.parse(out[out.length - 1]).panel, 'reply');
+    step(40);
+    game.run("press('reply', 0, 0)"); step(5);                        // 读满 500ms：收起回信
+    assert.strictEqual(JSON.parse(out[out.length - 1]).panel, '');
+    assert.strictEqual(JSON.parse(out[out.length - 1]).g.letters.length, 0);
+
+    snaps[mode] = out;
+    if (mode === 'web') {
+      const info = assertKernelRan(game);
+      assert.ok(info.stats.stimuli >= 8, 'ui stimuli: ' + info.stats.stimuli);
+      for (const id of ['fridge-tap', 'escape', 'paper-tap', 'paper-ink', 'open-paper', 'seal-tap']) assert.ok(info.reflexes.includes(id), id);
+    }
+  }
+  assertSame('ui-panels', snaps.baseline, snaps.web);
+
+  // 取名表单：性别按钮 + 提交
+  const formSnaps = {};
+  for (const mode of ['baseline', 'web']) {
+    const game = createGame(mode, { seed: 42 });
+    const out = [];
+    game.run("g.stage='name'; g.gender=null; show('name'); given.value='桃'");
+    game.run("form.onsubmit({ preventDefault() {} })");                // 未选性别：只响一声
+    game.step(5); out.push(game.snapshot());
+    game.run("document.getElementById('boy').onclick()");              // 选男孩
+    game.step(5); out.push(game.snapshot());
+    game.run("given.value='桃'; form.onsubmit({ preventDefault() {} })");
+    for (let i = 0; i < 30; i++) { game.step(1); out.push(game.snapshot()); }
+    const last = JSON.parse(out[out.length - 1]);
+    assert.strictEqual(last.g.stage, 'live');
+    assert.strictEqual(last.g.name, '桃冻');
+    assert.strictEqual(last.g.gender, 0);
+    formSnaps[mode] = out;
+    if (mode === 'web') {
+      const info = assertKernelRan(game);
+      for (const id of ['submit-name', 'pick-gender']) assert.ok(info.reflexes.includes(id), id);
+    }
+  }
+  assertSame('name-form', formSnaps.baseline, formSnaps.web);
+});
+
+test('gestures: refused touch, drag start effects, dial and fridge drag match baseline', () => {
+  const snaps = {};
+  for (const mode of ['baseline', 'web']) {
+    const game = liveGame(mode, 42);
+    const out = [];
+    const step = n => { for (let i = 0; i < n; i++) { game.step(1); out.push(game.snapshot()); } };
+    const state = () => JSON.parse(game.snapshot());
+
+    // 闹别扭时轻拍 → 跑开（onDown 拒绝触碰）
+    game.run("g.refuses = true; g.refusedAt = now; g.moves = [now]"); step(2);
+    let p = JSON.parse(game.run('JSON.stringify([pet.x, pet.y])'));
+    game.clickRoom(p[0], p[1] - 14); step(40);
+    assert.strictEqual(state().g.refuses, true);
+    assert.ok(state().pet.lines > state().t - 5000);
+
+    // 洗澡中闹别扭被拍 → 关水
+    game.run("room.wet = true; pet.at = 'bath'; pet.move = null; pet.x = 53; pet.y = 289"); step(2);
+    game.clickRoom(53, 289 - 14); step(20);
+    assert.strictEqual(state().room.wet, false);
+    game.run("g.refuses = false; g.moves = []; delete g.refusedAt"); step(2);
+
+    // 调光旋钮：点击与拖动
+    game.run("g.lightDial = null"); step(2);
+    game.clickRoom(320, 100); step(10);
+    assert.notStrictEqual(state().g.lightDial, null);
+    game.dragRoom(320, 80, 320, 130, { steps: 4, framesPerStep: 2 }); step(10);
+
+    // 从盘心拖起饭菜 → 暂停端盘的小冻；再从盘沿拖走空盘
+    game.run("(()=>{const p=g.plate;dockDish(p,'room',239,300);p.surface='floor';p.dirty=false;p.food='';g.stock.veg='tomato';serve('veg','plate');room.mealAt=t+1e9;room.mealMove='plate';settle('dine',false,[239,312])})()"); step(2);
+    game.pointer('pointerdown', 239 + 100, 300 + 8, { pointerId: 41 });
+    game.pointer('pointermove', 249 + 100, 300 + 8, { pointerId: 41 }); step(1);
+    game.pointer('pointermove', 300 + 100, 330 + 8, { pointerId: 41 }); step(1);
+    game.pointer('pointerup', 300 + 100, 330 + 8, { pointerId: 41 }); step(20);
+    game.run("press('cab', 0, 0)"); step(5);   // 确保碗柜开着不影响后续
+    game.run("press('cab', 0, 0)"); step(5);
+    game.pointer('pointerdown', 257 + 100, 300 + 8, { pointerId: 42 });
+    game.pointer('pointermove', 270 + 100, 300 + 8, { pointerId: 42 }); step(1);
+    game.pointer('pointermove', 300 + 100, 320 + 8, { pointerId: 42 }); step(1);
+    game.pointer('pointerup', 300 + 100, 320 + 8, { pointerId: 42 }); step(20);
+
+    // 拖着睡着的小冻放到垫子上 → 拖醒
+    game.run("settle('sleep', true)"); step(3);
+    p = JSON.parse(game.run('JSON.stringify([pet.x, pet.y])'));
+    game.dragRoom(p[0], p[1] - 14, 239, 265, { steps: 4, framesPerStep: 2 }); step(20);
+    assert.strictEqual(state().g.napUntil, 0);
+
+    // 拖热锅上的小冻 → 先关火
+    game.run("settle('rug', true); g.heatAt = now; room.stove = true"); step(2);
+    p = JSON.parse(game.run('JSON.stringify([pet.x, pet.y])'));
+    game.dragRoom(p[0], p[1] - 14, p[0] + 20, p[1] - 6, { steps: 3, framesPerStep: 2 }); step(30);
+    assert.strictEqual(state().g.heatAt, 0);
+
+    // 拖正在接水的杯子 → 关水
+    game.run("g.tumbler.sink = true; room.tap = true; room.filling = t"); step(1);
+    game.dragRoom(164, 162, 164, 80, { steps: 4, framesPerStep: 1 }); step(20);
+    assert.strictEqual(state().room.filling, 0);
+
+    // 拖飞着的球 → 收起
+    game.run("room.volley = { start: t, from: [239, 300], to: [239, 300], back: [239, 300], catching: false, duration: 500, lift: 10 }; room.ballRest = t + 85000; g.layout.ball = [239, 300]"); step(1);
+    game.dragRoom(239, 293, 259, 293, { steps: 3, framesPerStep: 1 }); step(20);
+    assert.strictEqual(state().room.volley, null);
+
+    // 冰箱面板里拖出货架食材（指针拖拽）
+    game.run("press('fridge', 0, 0)"); step(5);
+    dragModal(game, 120, 191, 120, 60, { steps: 4, framesPerStep: 1 }); step(20);
+    assert.strictEqual(state().panel, '');
+
+    snaps[mode] = out;
+    if (mode === 'web') {
+      const info = assertKernelRan(game);
+      for (const id of ['refuse-touch', 'dial', 'drag-pet-start', 'drag-glass', 'drag-ball', 'fridge-drag-take']) assert.ok(info.reflexes.includes(id), id);
+      assert.ok(info.stats.stimuli >= 12, 'gesture stimuli: ' + info.stats.stimuli);
+    }
+  }
+  assertSame('gestures', snaps.baseline, snaps.web);
+});
+
+test('gestures: fridge panel tray/cup drag in the egg stage matches baseline', () => {
+  const snaps = {};
+  for (const mode of ['baseline', 'web']) {
+    const game = createGame(mode, { seed: 42 });
+    const out = [];
+    game.run("press('fridge', 0, 0)"); game.step(5);
+    out.push(game.snapshot());
+    dragModal(game, 176, 118, 176, 300, { steps: 5, framesPerStep: 1 });   // 拖托盘到下方
+    for (let i = 0; i < 10; i++) { game.step(1); out.push(game.snapshot()); }
+    assert.strictEqual(JSON.parse(out[out.length - 1]).g.tray, true);
+    dragModal(game, 174, 184, 174, 300, { steps: 5, framesPerStep: 1 });   // 拖杯子到下方
+    for (let i = 0; i < 10; i++) { game.step(1); out.push(game.snapshot()); }
+    assert.strictEqual(JSON.parse(out[out.length - 1]).g.cup, true);
+    snaps[mode] = out;
+    if (mode === 'web') {
+      const info = assertKernelRan(game);
+      assert.ok(info.reflexes.includes('fridge-panel-drop'));
+    }
+  }
+  assertSame('fridge-start-drag', snaps.baseline, snaps.web);
 });

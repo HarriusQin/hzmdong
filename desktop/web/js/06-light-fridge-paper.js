@@ -56,20 +56,6 @@ function dialValue(x,y,d,sliding){
  if(abs(a-.765)<.025)return .765
  return a
 }
-function startDial(x,y){
- const at=roomLight(now,g).knob
- const off=DIAL_Y+at*DIAL_LENGTH-y
- drag.pad=x<=319?5:(abs(off)<=4?off:0)
-
- sky.style.cursor='ns-resize'
-}
-function moveDial(x,y){
- if(!drag.sliding&&abs(y-drag.y)<(screenScale<1?4:2))return
- drag.sliding=true
- drag.preview=dialValue(x,y,drag,true)
- dialTween=null
- skyLast=-5000
-}
 function setDial(v,immediate=false){
  const from=roomLight(now,g)
  if(v==null)delete g.lightDial
@@ -77,12 +63,6 @@ function setDial(v,immediate=false){
  dialTween=immediate?null:{from,end:t+340}
  skyLast=-5000
  save(g)
-}
-function dropDial(d,x,y){
- const scrub=d.sliding||abs(y-d.y)>=(screenScale<1?5:3)
- const v=dialValue(x,scrub?y:d.y,d,scrub)
- setDial(v,scrub)
- sound('tap')
 }
 // Ivory plate on the wall beside the curtain. Sunrise, noon and a crescent.
 function drawDial(sun){

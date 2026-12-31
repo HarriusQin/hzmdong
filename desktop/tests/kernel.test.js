@@ -427,3 +427,29 @@ test('kernel: waitForStimulus resumes a behavior with the matching stimulus reco
   assert.strictEqual(info.active, null);
   assert.strictEqual(info.stats.completed, 0);   // generator returned false: did not claim the tick
 });
+
+test('kernel: Npc.act invokes registered actions outside tick', () => {
+  const env = kernelEnv();
+  env.run("Npc.action('add', (a, b = 1) => { trace.push('add:' + a + ':' + b); return a + b; });");
+  assert.strictEqual(env.run("Npc.act('add', 2, 5)"), 7);
+  assert.strictEqual(env.run("Npc.act('add', 2)"), 3);
+  assert.deepStrictEqual(JSON.parse(env.run('JSON.stringify(trace)')), ['add:2:5', 'add:2:1']);
+  assert.throws(() => env.run("Npc.act('nope')"), /unknown action/);
+});
+
+test('kernel: reflex scripts can emit nested stimuli via ctx.stimulus', () => {
+  const env = kernelEnv();
+  env.run(`
+    Npc.reflex({ id: 'outer', on: 'outer', order: 10, run: function* (c, d) {
+      trace.push('outer:' + d);
+      const n = c.stimulus('inner', d * 2);
+      trace.push('nested:' + n);
+    } });
+    Npc.reflex({ id: 'inner', on: 'inner', order: 10, run: (c, d) => trace.push('inner:' + d) });
+  `);
+  assert.strictEqual(env.run("Npc.stimulus('outer', 3)"), 1);
+  assert.deepStrictEqual(JSON.parse(env.run('JSON.stringify(trace)')), ['outer:3', 'inner:6', 'nested:1']);
+  const info = JSON.parse(env.run('JSON.stringify(Npc.inspect())'));
+  assert.strictEqual(info.stats.stimuli, 2);
+  assert.strictEqual(info.stats.reflexCalls, 2);
+});

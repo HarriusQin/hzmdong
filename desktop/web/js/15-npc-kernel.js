@@ -149,7 +149,14 @@ const Npc = (() => {
   }
 
   function makeCtx() {
-    return NpcCtx.build({ perceptDefs, act: buildActions() });
+    return NpcCtx.build({ perceptDefs, act: buildActions(), stimulus });
+  }
+
+  // 在 tick 之外调用已注册的动作原语（旧代码/适配层与模块间调用都走这里）
+  function act(name, ...args) {
+    const fn = actionDefs.get(name);
+    if (typeof fn !== 'function') throw new Error('unknown action: ' + name);
+    return fn(...args);
   }
 
   // 恢复生成器；返回 false 表示脚本已结束（active 被清空）
@@ -244,5 +251,5 @@ const Npc = (() => {
     };
   }
 
-  return Object.freeze({ perceptProvider, action, behavior, system, reflex, stimulus, tick, inspect });
+  return Object.freeze({ perceptProvider, action, behavior, system, reflex, stimulus, act, tick, inspect });
 })();

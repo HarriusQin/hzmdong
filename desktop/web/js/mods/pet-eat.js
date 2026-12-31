@@ -1,9 +1,16 @@
 // 模块：pet-eat — 吃东西的反应：喂到嘴边（手上/杯子/盘里）都发出 pet:ate 刺激，由反射脚本统一处理
 Modules.defineModule({
   id: 'pet-eat',
-  version: '1.0.0',
-  requires: ['npc-core'],
+  version: '1.2.0',
+  requires: ['npc-core', 'kitchen', 'pet-affect', 'pet-meal'],
   setup(api) {
+    function feed(k){
+      if(!live()||away||pet.hidden||g.heatAt||!edible(k))return
+      const food=Npc.act('takeFood',k)
+      if(food)Npc.stimulus('pet:ate',{food,served:false})
+    }
+
+    api.npc.action('feed', k => feed(k));
     api.npc.action('eat', food => eat(g, now, food));
     api.npc.action('notice', ms => { room.curious = t + ms; pet.lines = 0; });
     api.npc.action('care', kind => care(g, now, kind));
@@ -12,7 +19,6 @@ Modules.defineModule({
     api.npc.action('fallStill', () => { pet.move = null; g.illPos = [pet.x, pet.y]; pet.at = 'still'; pet.jump = pet.smile = 0; });
     api.npc.action('restAt', () => { pet.at = 'rest'; pet.move = null; });
     api.npc.action('reconcile', () => makePeace(g));
-    api.npc.action('celebratePeace', () => celebratePeace());
 
     // 旧 mouth(food, served)：吃到东西后的全部反应
     api.npc.reflex({

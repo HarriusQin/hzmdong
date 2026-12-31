@@ -1,9 +1,30 @@
-// 模块：pet-sleep — 小睡 / 睡觉 / 到点起（旧 tuckedIn / snuggle / sleeping 分支）
+// 模块：pet-sleep — 小睡 / 睡觉 / 到点起（旧 snuggle / wakeOnTime 与 sleep-nest / nap-tucked / bedtime 行为）
 Modules.defineModule({
   id: 'pet-sleep',
-  version: '1.0.0',
+  version: '1.1.0',
   requires: ['npc-core'],
   setup(api) {
+    function snuggle(){
+      Npc.act('stopActivity');pet.move=null;pet.arc=pet.jump=pet.smile=pet.talk=pet.lines=0
+      room.fluff=t+500
+      Npc.act('settle','sleep',true);startNap(g,now)
+      if(ill(g,now))g.illPos=place('sleep')
+      save(g)
+    }
+    function wakeOnTime(){
+      if(!live()||!g.napUntil||now<g.napUntil)return false
+      const due=g.napUntil
+      endNap(g,due)
+      if(pet.at==='sleep'||!away&&!g.heatAt&&!pet.move){
+        Npc.act('stopActivity')
+        Npc.act('settle',ill(g,now)?'still':'bed',true,place('sleep'))
+        pet.jump=pet.talk=pet.smile=0;pet.blink=t+125;pet.nextBlink=t+3600
+        pet.nextAct=t+6500;pet.nextTalk=t+16000
+      }
+      save(g)
+      return true
+    }
+
     api.npc.action('wakeOnTime', () => wakeOnTime());
     api.npc.action('snuggle', () => snuggle());
 

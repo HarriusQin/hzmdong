@@ -1,8 +1,8 @@
-// 模块：pet-core — 小冻的基础守则与每帧系统
+// 模块：pet-core — 小冻的结构性守则与每帧系统
 // order 与旧 routine() 的结构性分支逐行对应（10 ball → 20 awake → ... → 160 idle-pick）。
 Modules.defineModule({
   id: 'pet-core',
-  version: '1.0.0',
+  version: '1.1.0',
   requires: ['npc-core'],
   setup(api) {
     api.npc.action('haltMotion', () => { pet.move = null; pet.jump = 0; });
@@ -36,7 +36,7 @@ Modules.defineModule({
     });
 
     // 旧：updateMotion()
-    api.npc.system({ id: 'motion', order: 90, run: () => updateMotion() });
+    api.npc.system({ id: 'motion', order: 90, run: c => c.act.updateMotion() });
 
     // 旧：if(approachPlate()||pet.move)return 里的 pet.move 部分
     api.npc.behavior({
