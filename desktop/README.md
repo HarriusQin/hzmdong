@@ -148,7 +148,7 @@ npm run test:e2e                      # 无头运行；可用 -- --out DIR 指�
 
 - 触发：推送 `v*` 或 `desktop-v*` tag；或在 Actions 页手动运行 `Release` 工作流，填写 `tag`（默认 `desktop-v2.12.8`）与 `draft`（默认 `true`，即创建草稿 Release，确认后再在页面上发布）
 - 构建矩阵（`tauri build --bundles ...`）：
-  - `macos-arm64`（`aarch64-apple-darwin`，dmg）、`macos-x64`（`x86_64-apple-darwin`，dmg）
+  - `macos-arm64`（`aarch64-apple-darwin`，dmg）、`macos-x64`（`x86_64-apple-darwin`，dmg）：两者都在 `macos-15-intel` runner 上构建（arm64 为交叉编译，避开 GitHub arm64 runner 容量排队）
   - `linux-x64`（ubuntu-22.04，deb + AppImage）
   - `windows-x64`（msi + NSIS `-setup.exe`）
 - `release` 作业下载全部产物，用 `gh release create` 创建（已存在则 `gh release upload --clobber` 追加），Release 说明里写明各平台安装方式与注意事项
