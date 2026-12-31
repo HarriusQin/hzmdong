@@ -4,8 +4,8 @@ name: Release
 # 触发方式：
 #   - 推送形如 v* / desktop-v* 的 tag
 #   - 在 Actions 页手动运行（可指定 tag 与是否草稿）
-# 说明：上游仓库未提供 LICENSE，构建产物仅供个人自用；默认创建草稿 Release，
-# 请在发布前确认许可与内容。macOS 产物未做开发者签名/公证（ad-hoc 签名）。
+# 说明：上游仓库未提供 LICENSE，构建产物仅供个人自用；默认直接发布 Release（标记 latest），
+# 手动运行时可把 draft 设为 true 先出草稿。macOS 产物未做开发者签名/公证（ad-hoc 签名）。
 
 on:
   push:
@@ -19,9 +19,9 @@ on:
         required: true
         default: 'desktop-v2.12.8'
       draft:
-        description: '创建为草稿 Release'
+        description: '仅创建草稿 Release（默认 false，直接发布）'
         type: boolean
-        default: true
+        default: false
 
 concurrency:
   group: release-${{ github.ref }}
@@ -137,7 +137,7 @@ jobs:
           DRAFT_INPUT: ${{ inputs.draft }}
         run: |
           set -euo pipefail
-          DRAFT="${DRAFT_INPUT:-true}"
+          DRAFT="${DRAFT_INPUT:-false}"
           mapfile -t FILES < <(find dist -type f | sort)
           if [ "${#FILES[@]}" -eq 0 ]; then echo "no bundle files found"; exit 1; fi
           # GitHub Releases 只接受 ASCII 资源名，把中文产品名替换为 hzmdong 再上传
@@ -165,9 +165,21 @@ jobs:
           说明：上游仓库未提供 LICENSE，安装包仅供个人自用；对外分发前需先取得原作者许可。
           NOTES
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            mapfile -t NEW_NAMES < <(for f in "${FILES[@]}"; do basename "$f"; done | sort)
+            mapfile -t OLD_NAMES < <(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' | sort)
+            for old in "${OLD_NAMES[@]}"; do
+              if [ -z "$old" ]; then continue; fi
+              if ! printf '%s\n' "${NEW_NAMES[@]}" | grep -qxF "$old"; then
+                echo "removing stale asset: $old"
+                gh release delete-asset "$TAG" "$old" --yes --repo "$GITHUB_REPOSITORY"
+              fi
+            done
             gh release upload "$TAG" "${FILES[@]}" --clobber --repo "$GITHUB_REPOSITORY"
+            EDIT_ARGS=(--notes-file "$NOTES_FILE" --repo "$GITHUB_REPOSITORY")
+            if [ "$DRAFT" != "true" ]; then EDIT_ARGS+=(--draft=false --latest); fi
+            gh release edit "$TAG" "${EDIT_ARGS[@]}"
           else
             ARGS=(--title "一颗小冻 桌面版 ${TAG}" --notes-file "$NOTES_FILE" --target "$GITHUB_SHA")
-            if [ "$DRAFT" = "true" ]; then ARGS+=(--draft); fi
+            if [ "$DRAFT" = "true" ]; then ARGS+=(--draft); else ARGS+=(--latest); fi
             gh release create "$TAG" "${FILES[@]}" --repo "$GITHUB_REPOSITORY" "${ARGS[@]}"
           fi

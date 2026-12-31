@@ -144,21 +144,25 @@ npm run test:e2e                      # 无头运行；可用 -- --out DIR 指�
 
 ### Release（GitHub Actions，构建安装包）
 
-仓库根目录的 `.github/workflows/release.yml`（fork 的 `main` 分支）负责构建各平台 Tauri 安装包并创建 GitHub Release：
+仓库根目录的 `.github/workflows/release.yml`（fork 的 `main` 分支）负责构建各平台 Tauri 安装包并自动发布 GitHub Release：
 
-- 触发：推送 `v*` 或 `desktop-v*` tag；或在 Actions 页手动运行 `Release` 工作流，填写 `tag`（默认 `desktop-v2.12.8`）与 `draft`（默认 `true`，即创建草稿 Release，确认后再在页面上发布）
+- 触发：
+  - 推送 `v*` 或 `desktop-v*` tag（例如 `git tag desktop-v2.12.8 && git push fork desktop-v2.12.8`）：自动构建并直接发布为最新 Release
+  - 或在 Actions 页手动运行 `Release` 工作流，填写 `tag`（默认 `desktop-v2.12.8`）；默认直接发布，设 `draft=true` 则只创建草稿
 - 构建矩阵（`tauri build --bundles ...`）：
   - `macos-arm64`（`aarch64-apple-darwin`，dmg）、`macos-x64`（`x86_64-apple-darwin`，dmg）：两者都在 `macos-15-intel` runner 上构建（arm64 为交叉编译，避开 GitHub arm64 runner 容量排队）
   - `linux-x64`（ubuntu-22.04，deb + AppImage）
   - `windows-x64`（msi + NSIS `-setup.exe`）
-- `release` 作业下载全部产物，用 `gh release create` 创建（已存在则 `gh release upload --clobber` 追加），Release 说明里写明各平台安装方式与注意事项
+- `release` 作业下载全部产物，上传前把文件名中的「一颗小冻」替换为 `hzmdong`（GitHub 资源名只允许 ASCII）；Release 不存在时 `gh release create --latest` 创建，已存在时幂等更新：删除多余旧资源、`gh release upload --clobber` 覆盖同名资源、同步说明并确保为已发布且 latest
+- 发布草稿时创建的 tag 也会触发一次同名 tag 构建，表现为资源被覆盖重建一次，属正常现象
 - 未签名：macOS 产物仅 ad-hoc 签名、未公证，首次打开需右键 → 打开或 `xattr -cr "/Applications/一颗小冻.app"`；如需正式签名/公证，需另行配置 Apple 证书等 secrets
-- 许可：上游无 LICENSE，安装包默认以草稿形式生成，对外分发前需取得原作者许可
+- 许可：上游无 LICENSE，安装包仅供个人自用；对外分发前需取得原作者许可
 
 手动触发示例：
 
 ```bash
-gh workflow run release.yml -R HarriusQin/hzmdong -f tag=desktop-v2.12.8 -f draft=true
+gh workflow run release.yml -R HarriusQin/hzmdong -f tag=desktop-v2.12.8              # 构建并发布
+gh workflow run release.yml -R HarriusQin/hzmdong -f tag=desktop-v2.12.8 -f draft=true  # 仅草稿
 ```
 
 ## 运行与构建
