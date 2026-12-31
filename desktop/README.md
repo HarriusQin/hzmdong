@@ -142,6 +142,25 @@ npm run test:e2e                      # 无头运行；可用 -- --out DIR 指�
 
 上游根目录的 `index.html`、`docs/` 等保持不变。
 
+### Release（GitHub Actions，构建安装包）
+
+仓库根目录的 `.github/workflows/release.yml`（fork 的 `main` 分支）负责构建各平台 Tauri 安装包并创建 GitHub Release：
+
+- 触发：推送 `v*` 或 `desktop-v*` tag；或在 Actions 页手动运行 `Release` 工作流，填写 `tag`（默认 `desktop-v2.12.8`）与 `draft`（默认 `true`，即创建草稿 Release，确认后再在页面上发布）
+- 构建矩阵（`tauri build --bundles ...`）：
+  - `macos-arm64`（`aarch64-apple-darwin`，dmg）、`macos-x64`（`x86_64-apple-darwin`，dmg）
+  - `linux-x64`（ubuntu-22.04，deb + AppImage）
+  - `windows-x64`（msi + NSIS `-setup.exe`）
+- `release` 作业下载全部产物，用 `gh release create` 创建（已存在则 `gh release upload --clobber` 追加），Release 说明里写明各平台安装方式与注意事项
+- 未签名：macOS 产物仅 ad-hoc 签名、未公证，首次打开需右键 → 打开或 `xattr -cr "/Applications/一颗小冻.app"`；如需正式签名/公证，需另行配置 Apple 证书等 secrets
+- 许可：上游无 LICENSE，安装包默认以草稿形式生成，对外分发前需取得原作者许可
+
+手动触发示例：
+
+```bash
+gh workflow run release.yml -R HarriusQin/hzmdong -f tag=desktop-v2.12.8 -f draft=true
+```
+
 ## 运行与构建
 
 环境：Node 不需要；需要 Rust 与 `cargo-tauri`（本次使用 cargo-tauri 2.11.4；`Cargo.toml` 写 tauri 2.11.3，由 Cargo 按 semver 解析为 2.13.1）。

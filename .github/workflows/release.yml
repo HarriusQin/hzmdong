@@ -1,0 +1,160 @@
+name: Release
+
+# 构建各平台 Tauri 安装包并创建 GitHub Release。
+# 触发方式：
+#   - 推送形如 v* / desktop-v* 的 tag
+#   - 在 Actions 页手动运行（可指定 tag 与是否草稿）
+# 说明：上游仓库未提供 LICENSE，构建产物仅供个人自用；默认创建草稿 Release，
+# 请在发布前确认许可与内容。macOS 产物未做开发者签名/公证（ad-hoc 签名）。
+
+on:
+  push:
+    tags:
+      - 'v*'
+      - 'desktop-v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag（不存在时会在当前提交上创建）'
+        required: true
+        default: 'desktop-v2.12.8'
+      draft:
+        description: '创建为草稿 Release'
+        type: boolean
+        default: true
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: 构建 ${{ matrix.name }}
+    runs-on: ${{ matrix.platform }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: macos-arm64
+            platform: macos-latest
+            target: aarch64-apple-darwin
+            bundles: dmg
+          - name: macos-x64
+            platform: macos-latest
+            target: x86_64-apple-darwin
+            bundles: dmg
+          - name: linux-x64
+            platform: ubuntu-22.04
+            target: ''
+            bundles: deb,appimage
+          - name: windows-x64
+            platform: windows-latest
+            target: ''
+            bundles: msi,nsis
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install Rust stable
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.platform == 'macos-latest' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
+
+      - name: Cache cargo registry and target
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            desktop/src-tauri/target
+          key: ${{ runner.os }}-${{ matrix.name }}-cargo-${{ hashFiles('desktop/src-tauri/Cargo.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-${{ matrix.name }}-cargo-
+
+      - name: Install Tauri Linux dependencies
+        if: matrix.platform == 'ubuntu-22.04'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libwebkit2gtk-4.1-dev \
+            build-essential \
+            curl \
+            wget \
+            file \
+            libxdo-dev \
+            libssl-dev \
+            libayatana-appindicator3-dev \
+            librsvg2-dev \
+            patchelf \
+            libfuse2
+
+      - name: Install Tauri CLI
+        run: npm install -g @tauri-apps/cli@^2
+
+      - name: Build bundles
+        working-directory: desktop
+        run: tauri build --bundles ${{ matrix.bundles }} ${{ matrix.target != '' && format('--target {0}', matrix.target) || '' }}
+
+      - name: Upload bundles
+        uses: actions/upload-artifact@v4
+        with:
+          name: bundle-${{ matrix.name }}
+          if-no-files-found: error
+          path: |
+            desktop/src-tauri/target/release/bundle/dmg/*.dmg
+            desktop/src-tauri/target/*/release/bundle/dmg/*.dmg
+            desktop/src-tauri/target/release/bundle/deb/*.deb
+            desktop/src-tauri/target/*/release/bundle/deb/*.deb
+            desktop/src-tauri/target/release/bundle/appimage/*.AppImage
+            desktop/src-tauri/target/*/release/bundle/appimage/*.AppImage
+            desktop/src-tauri/target/release/bundle/msi/*.msi
+            desktop/src-tauri/target/*/release/bundle/msi/*.msi
+            desktop/src-tauri/target/release/bundle/nsis/*.exe
+            desktop/src-tauri/target/*/release/bundle/nsis/*.exe
+
+  release:
+    name: 创建 GitHub Release
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Create or update release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag || github.ref_name }}
+          DRAFT_INPUT: ${{ inputs.draft }}
+        run: |
+          set -euo pipefail
+          DRAFT="${DRAFT_INPUT:-true}"
+          mapfile -t FILES < <(find dist -type f | sort)
+          if [ "${#FILES[@]}" -eq 0 ]; then echo "no bundle files found"; exit 1; fi
+          printf '%s\n' "${FILES[@]}"
+          NOTES_FILE="$(mktemp)"
+          cat > "$NOTES_FILE" <<'NOTES'
+          ## 一颗小冻 · 桌面版安装包（Tauri 2）
+
+          - **macOS**：`*_aarch64.dmg`（Apple Silicon）/ `*_x64.dmg`（Intel）。构建未做开发者签名与公证，首次打开若被 Gatekeeper 拦截，请右键 → 打开，或执行 `xattr -cr "/Applications/一颗小冻.app"`。
+          - **Linux**：`*.deb`（`sudo apt install ./xxx.deb`）与 `*.AppImage`（`chmod +x` 后运行）。
+          - **Windows**：`*-setup.exe`（NSIS 安装器）与 `*.msi`（需要系统自带或安装 WebView2）。
+
+          说明：上游仓库未提供 LICENSE，安装包仅供个人自用；对外分发前需先取得原作者许可。
+          NOTES
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$TAG" "${FILES[@]}" --clobber --repo "$GITHUB_REPOSITORY"
+          else
+            ARGS=(--title "一颗小冻 桌面版 ${TAG}" --notes-file "$NOTES_FILE" --target "$GITHUB_SHA")
+            if [ "$DRAFT" = "true" ]; then ARGS+=(--draft); fi
+            gh release create "$TAG" "${FILES[@]}" --repo "$GITHUB_REPOSITORY" "${ARGS[@]}"
+          fi
