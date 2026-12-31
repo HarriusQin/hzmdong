@@ -67,12 +67,15 @@
 
 ## 行为内核与模块
 
-- **模块宿主 `Modules`**：`defineModule({ id, version, requires, setup(api) })`，按 `requires` 拓扑排序后依次 `setup`（`Modules.boot()` 在 `main.js` 初始化前调用）；`api` 提供 `events`（on/once/off/emit）、`save.slice(ns, { version, defaults, migrate })`（读写 `g.mods[ns]`，独立版本迁移）、`npc`（内核）。
+- **模块宿主 `Modules`**：`defineModule({ id, version, requires, setup(api) })`，按 `requires` 拓扑排序后依次 `setup`（`Modules.boot()` 在 `main.js` 初始化前调用）；`api` 提供 `events`（on/once/off/emit）、`save.slice(ns, { version, defaults, migrate })`（读写 `g.mods[ns]`，独立版本迁移）、`npc`（内核）。`Modules.current()` 在某个模块 `setup` 期间返回该模块 id（其余时间为 `null`），内核据此把动作/感知/规则/反射的注册归属记到具体模块（`Npc.inspect().owners`）；`requires` 只约束 **setup 顺序**（注册期的感知/依赖），运行期的跨模块动作调用走 `Npc.act(name, ...args)` 动作注册表按名查找，不受 `requires` 限制。
 - **上下文 `ctx`**（`NpcCtx.build()`）：内核每条规则判定的当下构建的冻结只读快照——`time(wall/frame)`、`world`（盘碗/舞台/生病/过热/昼夜/番茄钟/`favorites`…）、`self`（位置/姿态/是否移动/`since`）、`npc`（`mealMove`/`mealAt`/`running`/`volley`/`refusing` 与 `nextAct`/`nextTalk`/`nextBlink`/`listenUntil`/`untilWake`/`napUntil`/`restedUntil` 计时器）、`player`（`panel`/`dragging`/`dragKind`/`dragMoved`/`carry`/`away`/`zoom`）、`p`（`perceptProvider` 注册的惰性感知，每个 ctx 只算一次）、`rng`、`emit`、`stimulus(type, data)`（脚本内发嵌套刺激）、`act`（动作原语）。行为脚本只读 ctx，改状态只能走 `ctx.act.*` / `ctx.emit` / `ctx.stimulus`。
-- **内核 `Npc` 的规则表**：`behavior({ id, order, when, guard?, run })` 与 `system({ id, order, when?, run(ctx) })` 统一按 `order` 升序排序，`Npc.tick()` 每帧按序执行：
+- **内核 `Npc` 的规则表**：`behavior({ id, order, when, guard?, run, concurrent?, resumable? })` 与 `system({ id, order, when?, run(ctx) })` 统一按 `order` 升序排序，`Npc.tick()` 每帧按序执行：
   - `system`：每拍条件成立就执行，**不接管**本拍，继续后续规则（对应旧 routine 里 `return` 之前的步骤，如 `updateMotion()`、眨眼、talk 计时）
   - `behavior`：轮到自己时，若自己是挂起中的活动行为则先查 `guard`（失败即取消）；否则 `when(ctx)` 成立就启动，**接管本拍**（等价旧 routine 的 `return`），后续规则本拍不再执行
-  - 生成器脚本：普通函数调用即时生效；`yield ctx.act.waitUntil(pred)` / `yield ctx.act.wait(ms)` 挂起，`pred` 每拍拿到**当场重建的新 ctx**，成立时把真值交回脚本；同步 `return false` 表示只观察不接管本拍。同一时刻只保留一个挂起中的行为
+  - 生成器脚本：普通函数调用即时生效；`yield ctx.act.waitUntil(pred)` / `yield ctx.act.wait(ms)` 挂起，`pred` 每拍拿到**当场重建的新 ctx**，成立时把真值交回脚本；同步 `return false` 表示只观察不接管本拍。模块也可以用 `Npc.action('name', ...)` 自定义等待动作——只要返回 `{ wait(ctx) }`（返回假值表示继续等，真值交回脚本）
+  - **主行为槽**同一时刻至多挂起一个行为；**并行行为** `concurrent: true`：拥有自己的挂起槽（可多个同时挂起），每拍轮到自己的 order 槽时推进一步，但**永不接管本拍**、也不受主行为槽取消/挂起影响（只由自己的 `guard` 决定去留）；与 `resumable` 互斥
+  - **可恢复行为** `resumable: true`：主行为槽里的它被更小 order 的行为抢占时，不 `gen.return()` 取消，而是保存生成器与当前等待（`inspect().suspended`）；之后轮到自己 order 槽且 `guard` 仍成立时从原处恢复（`inspect().suspended` 清空、行为回到 `active`），`guard` 已不成立则按取消处理。未声明 `resumable` 的行为保持旧语义：被抢占即取消
+- **观测**：`Npc.inspect()` 返回 `{ active, running, suspended, behaviors, systems, reflexes, percepts, actions, stats, unhandledStimuli, owners }`（`running` 为并行行为槽中挂起的 id，`suspended` 为被抢占挂起的主行为 id，`owners` 给出每个注册项所属模块，`unhandledStimuli` 统计没有任何反射实际执行的刺激类型）；`Npc.trace(n)` 返回最近 n 条执行时间线（刺激派发 `{ kind:'stimulus', type, handled }` 与行为生命周期 `{ kind:'behavior', id, event: 'start'|'done'|'cancel'|'suspend'|'resume' }`，环形缓冲 300 条）。`stats.unhandled` 累计未处理刺激次数——刺激类型拼错或缺少接收方时会在这里暴露（不抛错，保持旧接口）
 - **规则顺序（= 旧 `routine()` 逐行顺序）**：`10 ball-landing(sys) → 20 awake-guard → 30 drag-guard → 40 listen → 50 ambient-blink(sys) → 60 nap-tucked → 70 ill-guard → 80 fridge-hidden-guard → 90 motion(sys) → 95 activity-progress(sys) → 100 sleep-nest → 110 meal-stale → 111 meal-on-plate → 115 walk-guard → 120 busy-guard → 130 bedtime → 140 ambient-talk(sys) → 150 idle-gate → 160 idle-pick`
 - **反射层（对刺激的同步反应）**：`Npc.reflex({ id, on, order?, when?, run(ctx, data) })` 注册反射，`on` 为一个或多个刺激类型；`Npc.stimulus(type, data)` 在事件发生的当下**同步**按 `order` 依次执行匹配的反射（`when(ctx, data)` 可选），每条反射拿到当场新建的 ctx，返回触发的反射数。反射脚本可为普通函数或生成器脚本，但**不得 yield 等待**（跨帧反应请写成 behavior，用 `yield ctx.act.waitForStimulus(type)` 在脚本里等刺激，恢复值是 `{ seq, type, data }`；刺激日志保留最近 200 条）。反射脚本里可用 `ctx.stimulus(...)` 发嵌套刺激做领域转发（如 `player:drop` → `kitchen:drop-food` / `dishes:drop-dish` / `player:drop-pet` …）。`Npc.act(name, ...args)` 供 tick 之外调用已注册动作（legacy 适配层与模块间调用）。
 - **刺激清单（按领域，共 40+ 种）**：`player:tap-pet`、`player:drop-pet`、`player:drop {k,x,y,fly,gesture}`、`player:throw-ball`、`player:drag-ball`、`player:drag-pet-start`、`player:drag-food`；`pet:ate {food,served}`、`pet:tap-bath`、`pet:tap-soap`、`pet:cloth-on`、`pet:duck-on`、`pet:knife-on`、`pet:crush`、`pet:refuse-touch`、`pet-ball:recall-tap`；`kitchen:tap-stove`、`kitchen:tap-oven`、`kitchen:pan-off`、`kitchen:pickup-food`、`kitchen:drop-food`；`dishes:tap-sink`、`dishes:tap-cab`、`dishes:pickup-plate`、`dishes:pickup-glass`、`dishes:pickup-puddle`、`dishes:drop-glass`、`dishes:drop-dish`、`dishes:drop-puddle`、`dishes:drag-glass`、`dishes:drag-dish`；`items:pickup {k,kind}`、`items:return-tap`；`room:tap {k,x,y}`、`room:dial {phase,x,y,gesture}`；`ui:tap-fridge`、`ui:fridge-tap`、`ui:paper-tap`、`ui:seal-tap`、`ui:reply-tap`、`ui:panel-close`、`ui:open-paper`、`ui:open-seal`、`ui:letter-drop`、`ui:paper-ink`、`ui:fridge-panel-drop`、`ui:fridge-drag-take`、`ui:submit-name`、`ui:pick-gender`、`ui:escape`；`study:toggle-study`
@@ -112,12 +115,40 @@ Modules.defineModule({
 });
 ```
 
-约束：脚本只读 `ctx` 快照，改状态只能通过 `ctx.act.*` / `ctx.emit`；`ctx.p.*` 是模块用 `perceptProvider` 注册的惰性感知；行为同一时刻只保留一个挂起脚本；反射必须是同步的。写完后用 `tests/equivalence.test.js` 里同样的方式（同一场景分别跑 baseline 与 web，逐帧比较快照）确认与旧版行为一致。
+约束：脚本只读 `ctx` 快照，改状态只能通过 `ctx.act.*` / `ctx.emit`；`ctx.p.*` 是模块用 `perceptProvider` 注册的惰性感知；主行为槽同一时刻只保留一个挂起脚本（并行行为见下）；反射必须是同步的。写完后用 `tests/equivalence.test.js` 里同样的方式（同一场景分别跑 baseline 与 web，逐帧比较快照）确认与旧版行为一致。
+
+更丰富的行为写法（可选模式，互不影响旧规则）：
+
+```js
+// 并行行为：自己的挂起槽，逐拍推进但不接管本拍（适合常驻小动作，例如走路时自顾自哼歌）
+api.npc.behavior({
+  id: 'hum-while-walk', order: 117, concurrent: true,
+  when: c => c.self.moving && !c.self.hidden,
+  run: function* (c) {
+    for (;;) {
+      yield c.act.waitUntil(x => x.self.moving);   // 等（并保持）在走路
+      c.act.blink();
+      yield c.act.wait(900);
+    }
+  },
+});
+
+// 可恢复行为：被更高优先级行为抢占时保存现场，轮到自己时从断点继续
+api.npc.behavior({
+  id: 'long-task', order: 112, resumable: true,
+  when: c => c.self.at === 'study' && c.world.study,
+  run: function* (c) {
+    c.act.say();
+    const rec = yield c.act.waitForStimulus('player:tap-pet');   // 等玩家轻拍
+    c.act.emote('happy');
+  },
+});
+```
 
 ## 测试（行为等价性 + 内核单测）
 
 ```bash
-node --test        # 或 npm test；65 项，约 15 秒
+node --test        # 或 npm test；73 项，约 30 秒
 ```
 
 - `tests/harness/` — Node vm 沙箱（假 DOM / 可拨动双时钟 / 种子化 `Math.random` / 假计时器），无浏览器即可驱动真实 `loop()`、派发指针点击与拖拽
@@ -137,7 +168,7 @@ npm run test:e2e                      # 无头运行；可用 -- --out DIR 指�
 
 仓库根目录的 `.github/workflows/ci.yml`（fork 的 `main` 分支）在 push / PR（`desktop/**` 或工作流变更）及手动触发时运行两个作业：
 
-- `node-tests`：Node 22 上跑 `node --test`（65 项）与 `tests/e2e/browser-e2e.mjs`（用 ubuntu-latest 预装的 Chrome 走 CDP 真实输入；`CI=true` 时自动附加 `--no-sandbox --disable-dev-shm-usage`），并把各步截图作为构建产物上传
+- `node-tests`：Node 22 上跑 `node --test`（73 项）与 `tests/e2e/browser-e2e.mjs`（用 ubuntu-latest 预装的 Chrome 走 CDP 真实输入；`CI=true` 时自动附加 `--no-sandbox --disable-dev-shm-usage`），并把各步截图作为构建产物上传
 - `tauri-build`：安装 Tauri 2 的 Linux 依赖后跑 `cargo build --locked`，验证桌面壳可编译（仅编译，不打包）
 
 上游根目录的 `index.html`、`docs/` 等保持不变。

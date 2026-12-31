@@ -4,16 +4,20 @@ Modules.defineModule({
   version: '0.4.0',
   requires: ['legacy-world'],
   setup(api) {
+    // 按坐标划分房间分区（porch 阳台 / bath 浴缸区 / bed 床区 / hall 大厅）；settle 用它决定是否走门洞路径点
     function zone(x,y){
       if(!behindRails(x,y))return 'porch'
       if(x<144&&y>261)return 'bath'
       if(x>=275&&y<363)return 'bed'
       return 'hall'
     }
+    // 设置一段跳跃移动：从当前坐标依次跳到 points 各点；每段按距离约 39px 一跳（n 为跳数），弧高由 updateMotion 计算
     function hopTo(points){
       let [x,y]=points.shift(),n=max(1,Math.ceil(dist(pet.x,pet.y,x,y)/39))
       pet.move={x,y,sx:pet.x,sy:pet.y,start:t,n,points}
     }
+    // 让小冻前往并落座到姿态 k（落点取 pt 或 place(k)）：先按家具/阳台/小窝避让微调落点，
+    // 立即或按分区路径点跳过去（跨区走门洞路径点），并清理小睡、重置下次空闲时间 nextAct
     function settle(k,immediate=false,pt=null){
       let [x,y]=pt||place(k)
       const at=pet.at
@@ -52,20 +56,25 @@ Modules.defineModule({
       }
       pet.nextAct=t+rand(25000,65000)
     }
+    // 每帧推进当前跳跃移动（motion 系统调用）：按已过时间插值位置与弧高，一段结束接下一段，到终点清 move 并记 since
     function updateMotion(){
       if(!pet.move)return
       let m=pet.move,d=cap((t-m.start)/(290*m.n));
       pet.x=m.sx+(m.x-m.sx)*d;pet.y=m.sy+(m.y-m.sy)*d;pet.arc=abs(sin(d*m.n*PI))*13;
       if(d>=1){pet.arc=0;pet.move=null;if(m.points.length)hopTo(m.points);else pet.since=t}
     }
+    // 清掉进行中的活动/端盘标记（不改姿态）
     function stopActivity(){
       room.running='';room.mealMove=false
     }
+    // 唤醒：结束小睡、刷新清醒计时；若正睡在床上则回到床上姿态并提前安排下一次空闲
     function wake(){
       if(g.napUntil){endNap(g,now);save(g)}
       pet.smile=0;pet.untilWake=now+180000;
       if(pet.at==='sleep'){pet.at='bed';pet.nextAct=t+12000;pet.nextTalk=t+13000}
     }
+    // 进入房间（开局/读档/换日）：按当前世界状态选初始姿态——热锅→灶台，到点醒，小睡→睡窝，
+    // 生病→病位，睡前→依偎，闹别扭→随机角落，否则随机挑选空闲活动
     function enter(){
       if(!live())return;
       pet.smile=0
@@ -81,6 +90,7 @@ Modules.defineModule({
       }
       pet.nextTalk=t+rand(7200,24000)
     }
+    // 玩家把小冻放到目标 k（拖放/落点）：睡觉→依偎，听课→入座，画画→开始画画，其余→立即落座并保存
     function moveHome(k,x,y){
       if(!live()||g.refuses)return
       if(k==='sleep'){Npc.act('snuggle');sound('rustle');return}

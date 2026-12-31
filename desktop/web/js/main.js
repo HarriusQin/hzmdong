@@ -1,4 +1,4 @@
-// 一颗小冻 · 13 主循环、恢复、多标签同步与启动
+// 一颗小冻 · 主循环、恢复、多标签同步与启动
 let last=-1000,lastCheck=-1000,paused=0,appAway=false
 function loop(frame){
  t=frame;now=Date.now();requestAnimationFrame(loop)

@@ -1,4 +1,4 @@
-// 一颗小冻 · 06 昼夜光照、时间滑杆、冰箱内部、信纸与物品绘制
+// 一颗小冻 · 昼夜光照、时间滑杆、冰箱内部、信纸与物品绘制
 // The apartment and the sky have independent pixel scales and clocks.
 let illumination=null;
 function timeOfDay(ms){

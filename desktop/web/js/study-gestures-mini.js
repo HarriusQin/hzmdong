@@ -1,4 +1,4 @@
-// 一颗小冻 · 12 指针手势、桌面小窗与定时检查（番茄钟已迁到 mods/study.js）
+// 一颗小冻 · 指针手势、桌面小窗与定时检查（番茄钟已迁到 mods/study.js）
 const fingers=new Map()
 let pinch=null;
 function gesture(){

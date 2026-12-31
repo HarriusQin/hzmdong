@@ -1,4 +1,4 @@
-// 一颗小冻 · 09 镜头/缩放、天空背景、名牌与宠物显示
+// 一颗小冻 · 镜头/缩放、天空背景、名牌与宠物显示
 let viewX=0,viewY=0,fit=1,modalScale=1,centerY=0;
 function camera(){
  let w=window.innerWidth,h=window.innerHeight;

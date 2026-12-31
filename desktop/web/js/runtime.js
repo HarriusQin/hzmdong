@@ -1,4 +1,4 @@
-// 一颗小冻 · 08 运行时状态、小冻动作与日常行为
+// 一颗小冻 · 世界运行时：运行时状态、世界几何/摆放/装饰算法与渲染辅助（小冻动作与日常行为已迁入 mods 模块）
 const $=id=>document.getElementById(id),canvas=$('home'),context=canvas.getContext('2d'),frameData=new ImageData(new Uint8ClampedArray(world.buffer),W,H),sky=$('sky'),bg=sky.getContext('2d'),main=document.querySelector('main'),form=$('name'),given=$('given'),answer=$('answer'),paperView=$('paperView'),paperCtx=paperView.getContext('2d'),overlayData=new ImageData(new Uint8ClampedArray(modal.buffer),W,H);
 let g=initial(),now=Date.now(),t=performance.now(),panel='',drag=null,mouse=[-100,-100],zoom=1,screenScale=1,skyLast=-5000,modeStart=0;
 const currentHue=()=>g.hue,rand=(a,b)=>a+(b-a)*Math.random(),dist=(x,y,a,b)=>Math.hypot(x-a,y-b);

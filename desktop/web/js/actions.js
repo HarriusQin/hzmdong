@@ -1,4 +1,4 @@
-// 一颗小冻 · 11 面板显示、命中检测与输入解码（把点击/拖放翻译成 Npc.stimulus）
+// 一颗小冻 · 面板显示、命中检测与输入解码（把点击/拖放翻译成 Npc.stimulus）
 // 交互反应本身已迁到 web/js/mods/*.js 的反射脚本；这里只保留世界/几何查询与输入分发。
 function availableLetter(){return awake()&&g.letters.length>0&&g.letters[0].wake<=now}
 function show(p){

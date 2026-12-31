@@ -272,6 +272,7 @@ test('fuzz: seeded random player events stay identical for 6 minutes across seed
     const info = JSON.parse(b.game.run('JSON.stringify(Npc.inspect())'));
     assert.ok(info.stats.started > 0, 'kernel behaviors should have run during fuzz');
     assert.ok(info.stats.completed > 0);
+    assert.strictEqual(info.stats.unhandled, 0, 'every stimulus emitted during fuzz should be handled by a reflex');
   }
 });
 

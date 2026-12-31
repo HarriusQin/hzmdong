@@ -1,4 +1,4 @@
-// 一颗小冻 · 05 细节道具与阳台美术（盘子/橱柜/番茄/浴室隔断/画本/阳台/花园/整屋合成）
+// 一颗小冻 · 细节道具与阳台美术（盘子/橱柜/番茄/浴室隔断/画本/阳台/花园/整屋合成）
 // Shared isometric coordinates keep all four spaces on a single, draggable floor.
 const blues=['ebffff','86bfc4','b7e1de','638e98'],terra=['ffd69b','c77751','ef9565','995441'];
 function plate(x,y,dirty=false,food='',scale=1){

@@ -1,4 +1,4 @@
-// 一颗小冻 · 02 小冻生命周期、存档、食谱与小屋状态模型
+// 一颗小冻 · 小冻生命周期、存档、食谱与小屋状态模型
 const DAY=86400000,NAP=30*60000,CHILL=60000,LEGACY_SLOT=location.protocol==='file:'?'dew.home.first':'dew.play.room',SLOT=location.protocol==='file:'?'dew.home.room':'dew.play.room',pick=a=>a[Math.floor(Math.random()*a.length)];
 const calendarKey=ms=>{let d=new Date(ms);return d.getFullYear()*10000+(d.getMonth()+1)*100+d.getDate()};
 const answers=[

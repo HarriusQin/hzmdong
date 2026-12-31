@@ -296,7 +296,7 @@ test('kernel: registration validation and inspect()', () => {
   assert.deepStrictEqual(info.systems, []);
   assert.deepStrictEqual(info.reflexes, []);
   assert.deepStrictEqual(info.actions, ['waitUntil', 'wait', 'waitForStimulus', 'a']);
-  assert.deepStrictEqual(info.stats, { ticks: 0, started: 0, completed: 0, cancelled: 0, stimuli: 0, reflexCalls: 0 });
+  assert.deepStrictEqual(info.stats, { ticks: 0, started: 0, completed: 0, cancelled: 0, stimuli: 0, reflexCalls: 0, unhandled: 0 });
 });
 
 test('kernel: system rules run in order, never claim the tick, and honor when', () => {
@@ -452,4 +452,199 @@ test('kernel: reflex scripts can emit nested stimuli via ctx.stimulus', () => {
   const info = JSON.parse(env.run('JSON.stringify(Npc.inspect())'));
   assert.strictEqual(info.stats.stimuli, 2);
   assert.strictEqual(info.stats.reflexCalls, 2);
+});
+
+// --------------------------------------------------- concurrent / resumable behaviors
+
+test('kernel: behavior option validation (concurrent / resumable)', () => {
+  const env = kernelEnv();
+  assert.throws(() => env.run("Npc.behavior({ id: 'c', concurrent: 1, when: () => true, run: function* () {} });"), /concurrent must be a boolean/);
+  assert.throws(() => env.run("Npc.behavior({ id: 'c', resumable: 'yes', when: () => true, run: function* () {} });"), /resumable must be a boolean/);
+  assert.throws(() => env.run("Npc.behavior({ id: 'c', concurrent: true, resumable: true, when: () => true, run: function* () {} });"), /cannot be both concurrent and resumable/);
+});
+
+test('kernel: concurrent behaviors have their own slots and never claim the tick', () => {
+  const env = kernelEnv();
+  env.run(`
+    Npc.action('bump', n => { pet.x += n; });
+    Npc.behavior({ id: 'ticker', order: 5, concurrent: true, when: c => c.self.x < 100, run: function* (c) {
+      trace.push('tick');
+      yield c.act.wait(30);
+      c.act.bump(1);
+    } });
+    Npc.behavior({ id: 'main', order: 10, when: c => c.self.x < 100, run: function* (c) {
+      trace.push('main-start');
+      yield c.act.waitUntil(x => x.self.x >= 3);
+      trace.push('main-end');
+    } });
+  `);
+  assert.strictEqual(tick(env), true);   // 516：ticker 启动并挂起（不接管本拍）；main 启动并挂起（接管本拍）
+  let info = JSON.parse(env.run('JSON.stringify(Npc.inspect())'));
+  assert.strictEqual(info.active, 'main');            // main 占主行为槽
+  assert.deepStrictEqual(info.running, ['ticker']);   // ticker 在并行行为槽
+  assert.deepStrictEqual(info.suspended, []);
+  tick(env);                             // 532：ticker 的 wait(30) 未到；main 仍在等
+  tick(env);                             // 548：ticker 等到 30ms，bump 一次后结束（x=2）
+  tick(env);                             // 564：ticker 再次启动并挂起
+  tick(env);                             // 580：都未到点
+  tick(env);                             // 596：ticker 再 bump（x=3）→ main 的等待成立，main 结束
+  assert.deepStrictEqual(JSON.parse(env.run('JSON.stringify(trace)')), ['tick', 'main-start', 'tick', 'main-end']);
+  info = JSON.parse(env.run('JSON.stringify(Npc.inspect())'));
+  assert.strictEqual(info.active, null);
+  assert.deepStrictEqual(info.running, []);
+  assert.strictEqual(info.stats.started, 3);     // ticker×2 + main×1
+  assert.strictEqual(info.stats.completed, 3);   // ticker 两次跑完 + main 跑完
+  assert.strictEqual(env.run('pet.x'), 3);
+});
+
+test('kernel: a concurrent behavior is cancelled by its guard without touching the main slot', () => {
+  const env = kernelEnv();
+  env.run(`
+    Npc.behavior({ id: 'watch', order: 5, concurrent: true, when: c => c.self.x < 10, run: function* (c) {
+      trace.push('watch-start');
+      yield c.act.waitUntil(x => x.self.x === 99);
+      trace.push('never');
+    } });
+    Npc.behavior({ id: 'main', order: 10, when: c => c.player.panel === 'x', run: function* (c) {
+      trace.push('main-start');
+      yield c.act.waitUntil(x => x.player.panel === '');
+      trace.push('main-end');
+    } });
+  `);
+  tick(env);                             // watch 启动并挂起（主槽为空）
+  let info = JSON.parse(env.run('JSON.stringify(Npc.inspect())'));
+  assert.deepStrictEqual(info.running, ['watch']);
+  assert.strictEqual(info.active, null);
+  env.run("panel = 'x'"); tick(env);     // main 启动并挂起；并行行为 watch 不受抢占影响
+  info = JSON.parse(env.run('JSON.stringify(Npc.inspect())'));
+  assert.strictEqual(info.active, 'main');
+  assert.deepStrictEqual(info.running, ['watch']);
+  env.run('pet.x = 20'); tick(env);      // watch 的 guard（默认 when：x<10）失败 → 只取消 watch
+  info = JSON.parse(env.run('JSON.stringify(Npc.inspect())'));
+  assert.deepStrictEqual(info.running, []);
+  assert.strictEqual(info.active, 'main');
+  assert.strictEqual(info.stats.cancelled, 1);
+  assert.deepStrictEqual(JSON.parse(env.run('JSON.stringify(trace)')), ['watch-start', 'main-start']);
+  env.run('pet.x = 1'); tick(env);       // guard 恢复后重新启动
+  info = JSON.parse(env.run('JSON.stringify(Npc.inspect())'));
+  assert.deepStrictEqual(info.running, ['watch']);
+  assert.strictEqual(info.stats.started, 3);   // watch×2 + main×1
+});
+
+test('kernel: resumable behavior is suspended by a higher-priority behavior and resumed later', () => {
+  const env = kernelEnv();
+  env.run(`
+    Npc.behavior({ id: 'urgent', order: 10, when: c => c.player.panel === 'x', run: function* (c) {
+      trace.push('urgent-start');
+      yield c.act.waitUntil(x => x.player.panel !== 'x');
+      trace.push('urgent-end');
+    } });
+    Npc.behavior({ id: 'long', order: 20, resumable: true, when: c => c.self.x === 1, run: function* (c) {
+      trace.push('long-start');
+      yield c.act.waitUntil(x => x.time.frame >= 700);
+      trace.push('long-end');
+    } });
+  `);
+  tick(env);                               // 516：long 启动并挂起
+  let info = JSON.parse(env.run('JSON.stringify(Npc.inspect())'));
+  assert.strictEqual(info.active, 'long');
+  env.run("panel = 'x'"); tick(env);       // 532：urgent 启动；long 被挂起而不是取消
+  info = JSON.parse(env.run('JSON.stringify(Npc.inspect())'));
+  assert.strictEqual(info.active, 'urgent');
+  assert.deepStrictEqual(info.suspended, ['long']);
+  assert.strictEqual(info.stats.cancelled, 0);
+  env.run("panel = ''"); tick(env);        // 548：urgent 的 guard 失败被取消；long 在 20 槽恢复
+  info = JSON.parse(env.run('JSON.stringify(Npc.inspect())'));
+  assert.strictEqual(info.active, 'long');
+  assert.deepStrictEqual(info.suspended, []);
+  assert.strictEqual(info.stats.cancelled, 1);   // 只有 urgent 被取消，long 的现场保留
+  env.run('t = 700'); tick(env);           // 716：long 的等待成立，正常跑完
+  info = JSON.parse(env.run('JSON.stringify(Npc.inspect())'));
+  assert.strictEqual(info.active, null);
+  assert.deepStrictEqual(JSON.parse(env.run('JSON.stringify(trace)')), ['long-start', 'urgent-start', 'long-end']);
+  assert.strictEqual(info.stats.completed, 1);   // 只有 long 正常完成（urgent 被取消）
+  assert.strictEqual(info.stats.started, 2);
+});
+
+test('kernel: a suspended behavior whose guard fails is cancelled instead of resumed', () => {
+  const env = kernelEnv();
+  env.run(`
+    Npc.behavior({ id: 'urgent', order: 10, when: c => c.player.panel === 'x', run: function* (c) {
+      trace.push('urgent-start');
+      yield c.act.waitUntil(x => x.player.panel !== 'x');
+      trace.push('urgent-end');
+    } });
+    Npc.behavior({ id: 'long', order: 20, resumable: true, when: c => c.self.x === 1, run: function* (c) {
+      trace.push('long-start');
+      yield c.act.waitUntil(x => x.time.frame >= 700);
+      trace.push('never');
+    } });
+  `);
+  tick(env);                                 // long 启动
+  env.run("panel = 'x'"); tick(env);         // urgent 抢占，long 挂起
+  env.run("panel = ''; pet.x = 2");          // long 的 guard（when：x===1）已不成立
+  tick(env);
+  const info = JSON.parse(env.run('JSON.stringify(Npc.inspect())'));
+  assert.strictEqual(info.active, null);
+  assert.deepStrictEqual(info.suspended, []);
+  assert.strictEqual(info.stats.cancelled, 2);   // urgent 被 guard 取消 + 挂起中的 long guard 失败被取消
+  assert.deepStrictEqual(JSON.parse(env.run('JSON.stringify(trace)')), ['long-start', 'urgent-start']);
+});
+
+test('kernel: modules can author custom wait actions (yield any { wait(ctx) })', () => {
+  const env = kernelEnv();
+  env.run(`
+    Npc.action('waitForX', n => ({ wait: ctx => ctx.self.x >= n ? { x: ctx.self.x } : false }));
+    Npc.behavior({ id: 'w', when: c => true, run: function* (c) {
+      const r = yield c.act.waitForX(3);
+      trace.push('done:' + r.x);
+    } });
+  `);
+  tick(env);
+  assert.deepStrictEqual(JSON.parse(env.run('JSON.stringify(trace)')), []);
+  env.run('pet.x = 3'); tick(env);
+  assert.deepStrictEqual(JSON.parse(env.run('JSON.stringify(trace)')), ['done:3']);
+});
+
+// ------------------------------------------------------- observability (trace / owners)
+
+test('kernel: trace() records stimuli and behavior lifecycle; unanswered stimuli are counted', () => {
+  const env = kernelEnv();
+  env.run(`
+    Npc.reflex({ id: 'r', on: 'poke', run: (c, d) => trace.push('r:' + d) });
+    Npc.behavior({ id: 'once', when: c => true, run: function* (c) { c.stimulus('poke', 1); c.stimulus('nobody', 2); } });
+  `);
+  tick(env);
+  const tr = JSON.parse(env.run('JSON.stringify(Npc.trace())'));
+  assert.deepStrictEqual(tr.map(e => e.kind + ':' + (e.type || e.id) + ':' + (e.event || e.handled)), [
+    'behavior:once:start', 'stimulus:poke:1', 'stimulus:nobody:0', 'behavior:once:done',
+  ]);
+  assert.deepStrictEqual(JSON.parse(env.run('JSON.stringify(Npc.trace(2))')).map(e => e.type || e.id), ['nobody', 'once']);
+  assert.deepStrictEqual(JSON.parse(env.run('JSON.stringify(Npc.trace(0))')), []);
+  const info = JSON.parse(env.run('JSON.stringify(Npc.inspect())'));
+  assert.strictEqual(info.stats.unhandled, 1);
+  assert.deepStrictEqual(info.unhandledStimuli, { nobody: 1 });
+});
+
+test('kernel: registrations are attributed to the module being set up (Modules.current)', () => {
+  const env = kernelEnv();
+  assert.strictEqual(env.run('Modules.current()'), null);
+  env.run(`
+    Modules.defineModule({ id: 'alpha', setup(api) {
+      api.npc.action('alphaAct', () => 1);
+      api.npc.perceptProvider('alphaP', () => 1);
+      api.npc.behavior({ id: 'alphaBeh', order: 1, when: () => false, run: function* () {} });
+      api.npc.system({ id: 'alphaSys', order: 2, run: () => {} });
+      api.npc.reflex({ id: 'alphaRef', on: 'alpha', run: () => {} });
+    } });
+    Modules.boot();
+  `);
+  assert.strictEqual(env.run('Modules.current()'), null);
+  const info = JSON.parse(env.run('JSON.stringify(Npc.inspect())'));
+  assert.deepStrictEqual(info.owners, {
+    actions: { alphaAct: 'alpha' },
+    percepts: { alphaP: 'alpha' },
+    rules: { alphaBeh: 'alpha', alphaSys: 'alpha' },
+    reflexes: { alphaRef: 'alpha' },
+  });
 });

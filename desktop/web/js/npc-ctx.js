@@ -1,5 +1,6 @@
-// 一颗小冻 · 14 NPC 上下文 ctx：内核每拍构建的只读快照（感知惰性求值）
+// 一颗小冻 · NPC 上下文 ctx：内核每拍构建的只读快照（感知惰性求值）
 const NpcCtx = (() => {
+  // 世界快照：舞台/天数/生病/过热/闹别扭/洗澡水/昼夜/番茄钟/偏好/所有碗盘的状态（只读副本）
   function snapshotWorld() {
     const list = [];
     for (const k of dishes) {
@@ -23,6 +24,7 @@ const NpcCtx = (() => {
     });
   }
 
+  // 小冻自身快照：位置/所在处（at）/是否藏起来/是否在移动/进入当前状态的帧 since/跳跃弧高 arc
   function snapshotSelf() {
     return Object.freeze({
       x: pet.x, y: pet.y, at: pet.at, hidden: !!pet.hidden,
@@ -30,6 +32,7 @@ const NpcCtx = (() => {
     });
   }
 
+  // 小冻相关状态位快照：端盘标记/开饭时间/进行中的活动/抛球/闹别扭，以及各类行为计时器
   function snapshotNpc() {
     return Object.freeze({
       mealMove: room.mealMove,
@@ -47,6 +50,7 @@ const NpcCtx = (() => {
     });
   }
 
+  // 玩家侧快照：当前面板/是否在拖拽（拖什么、是否已拖动）/手上是否拿着东西/是否离开/缩放
   function snapshotPlayer() {
     return Object.freeze({
       panel: panel || '',
@@ -59,6 +63,8 @@ const NpcCtx = (() => {
     });
   }
 
+  // 组装一份冻结的 ctx：基本信息（time/world/self/npc/player）+ 惰性感知 p.*（首次读取才计算并缓存到本 ctx）+
+  // rng / emit / stimulus（发嵌套刺激）/ act（动作原语）。内核每条规则、每条反射都各拿一份新的 ctx。
   function build({ perceptDefs, act, stimulus }) {
     const base = {
       time: Object.freeze({ wall: now, frame: t }),

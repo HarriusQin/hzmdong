@@ -1,4 +1,5 @@
-// 一颗小冻 · 13 模块宿主：模块清单 / 依赖排序 / 生命周期 / 事件总线 / 存档切片
+// 一颗小冻 · 模块宿主：模块清单 / 依赖排序 / 生命周期 / 事件总线 / 存档切片
+// Modules.current() 在模块 setup 期间返回该模块 id，内核据此记录动作/规则/反射的注册归属。
 const Modules = (() => {
   const defs = new Map();
   const instances = new Map();
@@ -6,6 +7,7 @@ const Modules = (() => {
   const sliceDefs = new Map();
   const bootOrder = [];
   let booted = false;
+  let currentId = null;   // 正在执行 setup 的模块 id（仅 boot 期间非空）
 
   function defineModule(def) {
     if (!def || typeof def.id !== 'string' || !def.id) throw new Error('defineModule: id required');
@@ -108,6 +110,11 @@ const Modules = (() => {
     });
   }
 
+  // 当前（正在 setup 的）模块 id；供内核把注册归属记到具体模块，非 setup 期间返回 null
+  function current() {
+    return currentId;
+  }
+
   function boot() {
     if (booted) throw new Error('Modules.boot: already booted');
     const order = resolveOrder();
@@ -115,9 +122,12 @@ const Modules = (() => {
     for (const id of order) {
       const def = defs.get(id);
       try {
+        currentId = id;               // 记录归属：setup 里注册的动作/规则/反射都算到该模块名下
         def.setup(apiFor(def));
       } catch (err) {
         throw new Error('module setup failed: ' + id + ': ' + (err && err.stack || err));
+      } finally {
+        currentId = null;
       }
       instances.set(id, Object.freeze({ id, version: def.version, requires: def.requires, status: 'ready' }));
       bootOrder.push(id);
@@ -141,5 +151,6 @@ const Modules = (() => {
     has: id => defs.has(id),
     order: () => [...bootOrder],
     slices: () => [...sliceDefs.keys()],
+    current,
   });
 })();

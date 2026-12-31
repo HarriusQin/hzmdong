@@ -1,4 +1,4 @@
-// 一颗小冻 · 07 背景音乐与音效
+// 一颗小冻 · 背景音乐与音效
 const music=new Audio('assets/music.mp3');music.loop=true;music.preload='auto';music.volume=.54;
 let ctx,master,reverb,hasTouched=false;
 function beginSound(){

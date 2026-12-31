@@ -1,4 +1,4 @@
-// 一颗小冻 · 10 物品摆放几何、图层绘制与整帧重绘
+// 一颗小冻 · 物品摆放几何、图层绘制与整帧重绘
 // A serving stays in its own dish until an accepted drop. The transient
 // grip is never saved as a loose item, even if a drag is interrupted.
 function fromDish(k){return k==='serving1'?'plate':k==='serving2'?'plate2':''}
