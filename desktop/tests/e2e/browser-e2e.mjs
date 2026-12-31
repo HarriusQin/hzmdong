@@ -141,7 +141,7 @@ async function main() {
     };
 
     await cdp.send('Page.navigate', { url: `http://127.0.0.1:${webPort}/index.html` });
-    await waitFor("typeof Npc!=='undefined'&&typeof Modules!=='undefined'&&Modules.list().length===20&&typeof g!=='undefined'", 10000, 'game boot');
+    await waitFor("typeof Npc!=='undefined'&&typeof Modules!=='undefined'&&Modules.list().length===21&&typeof g!=='undefined'", 10000, 'game boot');
     await waitFor("Npc.inspect().stats.ticks>2", 3000, 'first animation frames');
     check(true, 'boot', `modules=${await ev('Modules.list().length')} reflexes=${await ev('Npc.inspect().reflexes.length')} actions=${await ev('Npc.inspect().actions.length')}`);
 

@@ -284,7 +284,7 @@ test('modules: all rule modules booted and rules registered in legacy routine or
   const game = createGame('web', { seed: 1 });
   const mods = JSON.parse(game.run('JSON.stringify(Modules.list())')).map(m => m.id);
   assert.deepStrictEqual(mods, [
-    'legacy-world', 'npc-core', 'pet-affect', 'pet-core', 'kitchen', 'pet-meal',
+    'legacy-world', 'nav', 'npc-core', 'pet-affect', 'pet-core', 'kitchen', 'pet-meal',
     'pet-ball', 'pet-activity', 'pet-sleep', 'pet-listen', 'pet-idle', 'pet-eat',
     'pet-bath', 'pet-hurt', 'dishes', 'pet-touch', 'ui-panels', 'room-fixtures', 'room-items', 'study',
   ]);

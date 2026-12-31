@@ -35,6 +35,7 @@
 | `npc-ctx.js` | NPC 上下文 `ctx`：每拍只读快照 + 惰性感知 |
 | `npc-kernel.js` | NPC 行为内核：规则表（system + behavior 按 order 排序）、反射层（reflex + stimulus）、`Npc.tick()`、生成器协程执行器 |
 | `mods/legacy-world.js` | 模块 `legacy-world`：`pixel-surface.js`–`study-gestures-mini.js` 与 `main.js` 的世界/渲染/输入/生活模型本体（原样包裹） |
+| `mods/nav.js` | 模块 `nav`：房间寻路（等距平面网格 + A* + 视线拉直）；默认关闭，`Npc.act('navSetEnabled', true)` 后 `settle()` 的跨区移动改走 A* 路点，否则沿用旧版手工门洞路点 |
 | `mods/npc-core.js` | 模块 `npc-core`：小冻身体动词实现与通用原语（`settle`/`hopTo`/`updateMotion`/`wake`/`enter`/`moveHome`/`stopActivity`/`goTo`/`save`/`sound`/`flarePet`） |
 | `mods/pet-affect.js` | 模块 `pet-affect`：情绪与说话（`talk`/`say`/`happy`/`sulk`/`emote`/`runOff`/`bothered`/`celebratePeace`/`noticeMeal`） |
 | `mods/pet-core.js` | 模块 `pet-core`：结构性守则与每帧系统（awake/drag/ill/fridge-hidden/walk/busy 守卫、`motion`） |
@@ -145,10 +146,19 @@ api.npc.behavior({
 });
 ```
 
+### 寻路（nav 模块，A*，默认关闭）
+
+`web/js/mods/nav.js` 给房间加了一层网格寻路，替代 `settle()` 里跨区时的硬编码门洞路点（`zone()` + `right`/`left` 三个 waypoint）：
+
+- **网格**：房间用等距平面坐标 (u,v) ∈ [0,304]²（屏幕逻辑坐标 `P(u,v,0) = [232+v-u, 157+(u+v)/2]`），4 单位一格共 76×76 格；格子中心用 `walkable(x,y)` 判定——后墙一排（台面/冰箱）、浴室隔墙与栏杆、阳台栏杆（两扇门留净宽）、短隔断墙、书桌/椅子/床头柜（平面矩形）、小窝/浴缸（屏幕椭圆）、画板/花瓶脚点，再加现成的 `hiddenFloor` 与 `balconyClear`；移动家具（床/浴缸/画板/花瓶/椅子）位置变化时网格缓存自动重建
+- **A***：8 邻域（直走 1、斜走 √2，禁止斜穿墙角），八方向距离启发；起点/终点若在障碍上（床上、浴缸里、椅子上）先取最近可走格；网格路径再按「视线可达」拉直（`clearLine` 2px 采样），输出 `hopTo` 用的屏幕路点（不含起点、终点在最后）
+- **开关与动作**：默认关闭（不改旧行为，等价性测试照旧）。控制台/测试里 `Npc.act('navSetEnabled', true)` 开启后，`settle()` 调 `Npc.act('navRoute', x0, y0, x1, y1)` 取路线（返回 `null` 时回退旧路点）；调试可用 `Npc.act('navWalkable', x, y)` 与 `Npc.act('navClearLine', ax, ay, bx, by)`
+- 测试见 `tests/nav.test.js`：可走判定、门洞路线、家具落点吸附、`settle()` 开关行为
+
 ## 测试（行为等价性 + 内核单测）
 
 ```bash
-node --test        # 或 npm test；73 项，约 30 秒
+node --test        # 或 npm test；78 项，约 18 秒
 ```
 
 - `tests/harness/` — Node vm 沙箱（假 DOM / 可拨动双时钟 / 种子化 `Math.random` / 假计时器），无浏览器即可驱动真实 `loop()`、派发指针点击与拖拽
@@ -168,7 +178,7 @@ npm run test:e2e                      # 无头运行；可用 -- --out DIR 指�
 
 仓库根目录的 `.github/workflows/ci.yml`（fork 的 `main` 分支）在 push / PR（`desktop/**` 或工作流变更）及手动触发时运行两个作业：
 
-- `node-tests`：Node 22 上跑 `node --test`（73 项）与 `tests/e2e/browser-e2e.mjs`（用 ubuntu-latest 预装的 Chrome 走 CDP 真实输入；`CI=true` 时自动附加 `--no-sandbox --disable-dev-shm-usage`），并把各步截图作为构建产物上传
+- `node-tests`：Node 22 上跑 `node --test`（78 项）与 `tests/e2e/browser-e2e.mjs`（用 ubuntu-latest 预装的 Chrome 走 CDP 真实输入；`CI=true` 时自动附加 `--no-sandbox --disable-dev-shm-usage`），并把各步截图作为构建产物上传
 - `tauri-build`：安装 Tauri 2 的 Linux 依赖后跑 `cargo build --locked`，验证桌面壳可编译（仅编译，不打包）
 
 上游根目录的 `index.html`、`docs/` 等保持不变。

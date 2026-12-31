@@ -2,7 +2,7 @@
 Modules.defineModule({
   id: 'npc-core',
   version: '0.4.0',
-  requires: ['legacy-world'],
+  requires: ['legacy-world', 'nav'],
   setup(api) {
     // 按坐标划分房间分区（porch 阳台 / bath 浴缸区 / bed 床区 / hall 大厅）；settle 用它决定是否走门洞路径点
     function zone(x,y){
@@ -39,6 +39,10 @@ Modules.defineModule({
       if(immediate||k==='fridge'||at==='fridge'){
         pet.x=x;pet.y=y;pet.move=null
       }else{
+        // 优先用 nav 模块的 A* 路线（默认关闭，关闭时 navRoute 返回 null）；走不通或未开启则回退旧版跨区门洞路点
+        const route = Npc.act('navRoute', pet.x, pet.y, x, y);
+        if (route) hopTo(route);
+        else {
         let a=zone(pet.x,pet.y),b=zone(x,y),points=[];
         if(a!==b){
           // Walk through one of the two actual gaps. Both ways reverse the
@@ -53,6 +57,7 @@ Modules.defineModule({
           if(b==='bed'&&a==='bath')points.push([252,273])
         }
         points.push([x,y]);hopTo(points)
+        }
       }
       pet.nextAct=t+rand(25000,65000)
     }
