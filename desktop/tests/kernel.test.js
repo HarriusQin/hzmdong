@@ -1,5 +1,5 @@
 'use strict';
-// Unit tests for the new foundations: module host (13), ctx (14), NPC kernel (15).
+// Unit tests for the new foundations: module host, ctx, NPC kernel.
 
 const test = require('node:test');
 const assert = require('node:assert');
@@ -13,7 +13,7 @@ const read = name => fs.readFileSync(path.join(JS, name), 'utf8');
 function hostEnv() {
   const env = createEnv({ seed: 1 });
   env.run('var g = {}; var __log = [];');
-  env.run(read('13-module-host.js'), '13-module-host.js');
+  env.run(read('module-host.js'), 'module-host.js');
   return env;
 }
 
@@ -30,7 +30,7 @@ function kernelEnv() {
     var panel = '', drag = null, carry = null, away = null, zoom = 1, now = 1000, t = 500;
     var trace = [];
   `);
-  for (const f of ['13-module-host.js', '14-npc-ctx.js', '15-npc-kernel.js']) env.run(read(f), f);
+  for (const f of ['module-host.js', 'npc-ctx.js', 'npc-kernel.js']) env.run(read(f), f);
   return env;
 }
 

@@ -9,7 +9,7 @@
   - `styles.css` — 原 `<style>` 块拆出
   - `assets/music.mp3` — 原 `index.html` 第 2087 行内嵌 base64 的背景音乐（769 KB）
   - `assets/icon-512.png`、`assets/apple-touch-icon.png` — 原 data URI 图标
-  - `js/01`–`js/17` 与 `js/mods/*.js` — 原 `<script>` 按功能段拆成的按序加载普通脚本（共享同一个全局作用域，无打包器、无 import/export）；13–15 为模块宿主 / ctx / 行为内核，`js/mods/` 是按模块清单注册的模块（01–12 与 17-main 归 `legacy-world`），16 号已拆为 mods
+  - `js/*.js` 与 `js/mods/*.js` — 原 `<script>` 按功能段拆成的按序加载普通脚本（共享同一个全局作用域，无打包器、无 import/export）；`module-host.js`/`npc-ctx.js`/`npc-kernel.js` 为模块宿主 / ctx / 行为内核，`js/mods/` 是按模块清单注册的模块；其余 `js/*.js`（`pixel-surface.js` 至 `study-gestures-mini.js` 及 `main.js`）归 `legacy-world` 模块
 - `src-tauri/` — Tauri 2 外壳
   - `tauri.conf.json` — 窗口 1024×768（最小 480×360）、`frontendDist = ../web`、CSP 由页面 meta 提供
   - `Cargo.toml`、`src/lib.rs`、`src/main.rs` — 最小 Rust 入口，不使用任何 Tauri IPC
@@ -19,22 +19,22 @@
 
 | 文件 | 内容 |
 | --- | --- |
-| `01-pixel-surface.js` | 像素画布与绘图原语（像素缓冲、点/线/多边形/椭圆等） |
-| `02-life-model.js` | 小冻生命周期、存档、食谱与小屋状态模型 |
-| `03-pet-food-art.js` | 小冻、食物、模具、杯子的像素美术 |
-| `04-room-furniture-art.js` | 房间壳体与家具美术（地板/墙/窗/厨房/冰箱/书桌/小窝/浴缸/烤箱） |
-| `05-props-balcony-art.js` | 细节道具与阳台美术（盘子/橱柜/浴室隔断/画本/阳台/花园/整屋合成） |
-| `06-light-fridge-paper.js` | 昼夜光照、时间滑杆、冰箱内部、信纸与物品绘制 |
-| `07-audio.js` | 背景音乐与音效 |
-| `08-runtime.js` | 运行时状态、世界几何/摆放/装饰算法、渲染与日常行为辅助（小冻动作实现已迁入模块） |
-| `09-view-nametag.js` | 镜头/缩放、天空背景、名牌与宠物显示 |
-| `10-layout-render.js` | 物品摆放几何、图层绘制与整帧重绘 |
-| `11-actions.js` | 世界/几何查询（`hit`/`carryPoint`/碗盘命中）与**输入解码**：`press`/`putDown`/表单/性别按钮只把输入翻译成 `Npc.stimulus`，末尾附旧全局动作名的薄转发 |
-| `12-study-gestures-mini.js` | 指针手势解码（缩放/拖拽/调光/画线/拒绝触碰 → 刺激）、桌面小窗、`check()`/`takeOutside`/`backHome` |
-| `13-module-host.js` | 模块宿主：清单 / 依赖排序 / 生命周期 / 事件总线 / 存档切片 `g.mods` |
-| `14-npc-ctx.js` | NPC 上下文 `ctx`：每拍只读快照 + 惰性感知 |
-| `15-npc-kernel.js` | NPC 行为内核：规则表（system + behavior 按 order 排序）、反射层（reflex + stimulus）、`Npc.tick()`、生成器协程执行器 |
-| `mods/legacy-world.js` | 模块 `legacy-world`：01–12 与 17-main 的世界/渲染/输入/生活模型本体（原样包裹） |
+| `pixel-surface.js` | 像素画布与绘图原语（像素缓冲、点/线/多边形/椭圆等） |
+| `life-model.js` | 小冻生命周期、存档、食谱与小屋状态模型 |
+| `pet-food-art.js` | 小冻、食物、模具、杯子的像素美术 |
+| `room-furniture-art.js` | 房间壳体与家具美术（地板/墙/窗/厨房/冰箱/书桌/小窝/浴缸/烤箱） |
+| `props-balcony-art.js` | 细节道具与阳台美术（盘子/橱柜/浴室隔断/画本/阳台/花园/整屋合成） |
+| `light-fridge-paper.js` | 昼夜光照、时间滑杆、冰箱内部、信纸与物品绘制 |
+| `audio.js` | 背景音乐与音效 |
+| `runtime.js` | 运行时状态、世界几何/摆放/装饰算法、渲染与日常行为辅助（小冻动作实现已迁入模块） |
+| `view-nametag.js` | 镜头/缩放、天空背景、名牌与宠物显示 |
+| `layout-render.js` | 物品摆放几何、图层绘制与整帧重绘 |
+| `actions.js` | 世界/几何查询（`hit`/`carryPoint`/碗盘命中）与**输入解码**：`press`/`putDown`/表单/性别按钮只把输入翻译成 `Npc.stimulus`，末尾附旧全局动作名的薄转发 |
+| `study-gestures-mini.js` | 指针手势解码（缩放/拖拽/调光/画线/拒绝触碰 → 刺激）、桌面小窗、`check()`/`takeOutside`/`backHome` |
+| `module-host.js` | 模块宿主：清单 / 依赖排序 / 生命周期 / 事件总线 / 存档切片 `g.mods` |
+| `npc-ctx.js` | NPC 上下文 `ctx`：每拍只读快照 + 惰性感知 |
+| `npc-kernel.js` | NPC 行为内核：规则表（system + behavior 按 order 排序）、反射层（reflex + stimulus）、`Npc.tick()`、生成器协程执行器 |
+| `mods/legacy-world.js` | 模块 `legacy-world`：`pixel-surface.js`–`study-gestures-mini.js` 与 `main.js` 的世界/渲染/输入/生活模型本体（原样包裹） |
 | `mods/npc-core.js` | 模块 `npc-core`：小冻身体动词实现与通用原语（`settle`/`hopTo`/`updateMotion`/`wake`/`enter`/`moveHome`/`stopActivity`/`goTo`/`save`/`sound`/`flarePet`） |
 | `mods/pet-affect.js` | 模块 `pet-affect`：情绪与说话（`talk`/`say`/`happy`/`sulk`/`emote`/`runOff`/`bothered`/`celebratePeace`/`noticeMeal`） |
 | `mods/pet-core.js` | 模块 `pet-core`：结构性守则与每帧系统（awake/drag/ill/fridge-hidden/walk/busy 守卫、`motion`） |
@@ -54,20 +54,20 @@
 | `mods/room-fixtures.js` | 模块 `room-fixtures`：房间物件点击（`room-tap` 开关灯/窗/画/收音机/椅/床/书架/画板/风铃/花/盆栽…）与调光旋钮 `dial` |
 | `mods/room-items.js` | 模块 `room-items`：拿起/放回/`player-drop` 总入口（枕头、对调、装饰、柜袋、切菜、兜底摆放，向各领域转发嵌套刺激） |
 | `mods/study.js` | 模块 `study`：番茄钟（`scheduleBell`/`toggleStudy`/`studyTick` + `toggle-study` 反射） |
-| `17-main.js` | 主循环、恢复、多标签同步与启动（原 `13-main.js`；初始化前调用 `Modules.boot()`） |
+| `main.js` | 主循环、恢复、多标签同步与启动（初始化前调用 `Modules.boot()`） |
 
 ## 相对上游 `index.html` 的改动（仅此几项）
 
 1. `<style>` → `styles.css`；两个图标 data URI 与内嵌 MP3 → `assets/` 独立文件，音乐改为 `new Audio('assets/music.mp3')`
 2. 脚本按功能段拆成多个文件；去掉原脚本中间两处不生效的 `'use strict';`（不在指令序言位置，原本就是空语句）和作者分段用的 `;` 行
 3. CSP 调整为：`script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src 'self' data:`
-4. **行为与交互全面解耦**：原 `08-runtime.js` 的 `routine()` 全部分支迁为内核规则（`routine()` 只剩 `Npc.tick()`）；原 `11-actions.js` 的 `press()`/`putDown()`/`glassDrop()`/`dishDrop()`/`wash()`/`bathed()`/`cook()`/`bake()`/`tapFridge()`/`openPaper()`/`endLife()`/`feed()`/`eatPlate()` 等全部交互与动作实现迁入 `mods/` 模块（反射脚本 + 动作原语），`12-study` 的番茄钟与手势副作用也改为刺激（`ui:paper-ink`、`room:dial`、`pet:refuse-touch`、`player:drag-*`、`dishes:drag-*` 等）。`press`/`putDown` 只剩“命中判断 → 发出哪个刺激”的解码；`11-actions.js` 末尾保留一组旧全局函数名的薄转发（`Npc.act`），供外部脚本/控制台沿用旧名字。仍留在 `legacy-world` 的是：世界状态与生活模型（02）、渲染/美术/音频、DOM 面板与 `show()`、世界几何与摆放算法（`hit`/`place`/`moveSpot`/`findDecor`…）、`check()`/`loop()`/`resume()`/`syncHouse()` 等世界时钟与存档同步，以及纯视图层手势（相机缩放/平移、名牌长按与跟随、悬停光标、小窗/PiP 的 `takeOutside`/`backHome`）
+4. **行为与交互全面解耦**：原 `runtime.js` 的 `routine()` 全部分支迁为内核规则（`routine()` 只剩 `Npc.tick()`）；原 `actions.js` 的 `press()`/`putDown()`/`glassDrop()`/`dishDrop()`/`wash()`/`bathed()`/`cook()`/`bake()`/`tapFridge()`/`openPaper()`/`endLife()`/`feed()`/`eatPlate()` 等全部交互与动作实现迁入 `mods/` 模块（反射脚本 + 动作原语），`study-gestures-mini.js` 的番茄钟与手势副作用也改为刺激（`ui:paper-ink`、`room:dial`、`pet:refuse-touch`、`player:drag-*`、`dishes:drag-*` 等）。`press`/`putDown` 只剩“命中判断 → 发出哪个刺激”的解码；`actions.js` 末尾保留一组旧全局函数名的薄转发（`Npc.act`），供外部脚本/控制台沿用旧名字。仍留在 `legacy-world` 的是：世界状态与生活模型（`life-model.js`）、渲染/美术/音频、DOM 面板与 `show()`、世界几何与摆放算法（`hit`/`place`/`moveSpot`/`findDecor`…）、`check()`/`loop()`/`resume()`/`syncHouse()` 等世界时钟与存档同步，以及纯视图层手势（相机缩放/平移、名牌长按与跟随、悬停光标、小窗/PiP 的 `takeOutside`/`backHome`）
 
 其余代码逐行保留（拆分时已用脚本比对 5125 行完全一致，并在 Chromium 中对比了首屏渲染与"开冰箱→放模具→倒液体→放回→关门→冷冻完成→取名"流程的状态快照，结果一致）。
 
 ## 行为内核与模块
 
-- **模块宿主 `Modules`**：`defineModule({ id, version, requires, setup(api) })`，按 `requires` 拓扑排序后依次 `setup`（`Modules.boot()` 在 `17-main.js` 初始化前调用）；`api` 提供 `events`（on/once/off/emit）、`save.slice(ns, { version, defaults, migrate })`（读写 `g.mods[ns]`，独立版本迁移）、`npc`（内核）。
+- **模块宿主 `Modules`**：`defineModule({ id, version, requires, setup(api) })`，按 `requires` 拓扑排序后依次 `setup`（`Modules.boot()` 在 `main.js` 初始化前调用）；`api` 提供 `events`（on/once/off/emit）、`save.slice(ns, { version, defaults, migrate })`（读写 `g.mods[ns]`，独立版本迁移）、`npc`（内核）。
 - **上下文 `ctx`**（`NpcCtx.build()`）：内核每条规则判定的当下构建的冻结只读快照——`time(wall/frame)`、`world`（盘碗/舞台/生病/过热/昼夜/番茄钟/`favorites`…）、`self`（位置/姿态/是否移动/`since`）、`npc`（`mealMove`/`mealAt`/`running`/`volley`/`refusing` 与 `nextAct`/`nextTalk`/`nextBlink`/`listenUntil`/`untilWake`/`napUntil`/`restedUntil` 计时器）、`player`（`panel`/`dragging`/`dragKind`/`dragMoved`/`carry`/`away`/`zoom`）、`p`（`perceptProvider` 注册的惰性感知，每个 ctx 只算一次）、`rng`、`emit`、`stimulus(type, data)`（脚本内发嵌套刺激）、`act`（动作原语）。行为脚本只读 ctx，改状态只能走 `ctx.act.*` / `ctx.emit` / `ctx.stimulus`。
 - **内核 `Npc` 的规则表**：`behavior({ id, order, when, guard?, run })` 与 `system({ id, order, when?, run(ctx) })` 统一按 `order` 升序排序，`Npc.tick()` 每帧按序执行：
   - `system`：每拍条件成立就执行，**不接管**本拍，继续后续规则（对应旧 routine 里 `return` 之前的步骤，如 `updateMotion()`、眨眼、talk 计时）
