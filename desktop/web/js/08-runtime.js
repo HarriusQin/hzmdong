@@ -790,34 +790,6 @@ function playBall(){
   launchBall(v.to,v.back);sound('plop')
  }else{restBall(...v.to);save(g);sound('tap')}
 }
-function approachPlate(){
- if(!free()||listening()||panel||drag||isDish(carry)||fromDish(carry)||t<room.mealAt||room.wet&&pet.at==='bath'||pet.at==='sleep')return false
- const chosen=dishes.filter(k=>g[k].food&&g[k].where==='room').sort((a,b)=>g[a].served-g[b].served)
- const k=chosen.includes(room.mealMove)?room.mealMove:chosen[0]
- if(!k){room.mealMove=false;return false}
- const p=g[k]
- if(k!==room.mealMove){
-  stopActivity();wake();room.mealMove=k
-  const sf=p.surface==='board'?support('board'):p.surface
-  let x=p.x+(p.x>250?-34:34),y=p.y+(p.y>385?-9:13)
-  if(sf==='desk'||sf==='stand'){
-   const occupied=placedKeys().some(q=>zoneOf(q)==='chair')
-   if(!occupied)[x,y]=place('chair')
-   else [x,y]=[293,277]
-  }else if(['board','counter','top','shelf'].includes(sf)){
-   x=223;y=264
-  }else if(sf==='nest'){[x,y]=off('bed',367,306);if(x<40)[x,y]=off('bed',516,310)}
-  else if(sf==='chair'){x=293;y=280}
-  else {
-   let [a,b]=clampBall(x,y);x=a;y=b
-   if(y<242)y=256
-  }
-  if(pet.hidden)settle('door',true)
-  settle('dine',false,[x,y]);return true
- }
- if(!pet.move&&t-pet.since>=950){eatPlate(k);room.mealAt=t+2000}
- return true
-}
 function routine(){
  playBall()
  if(!live()||away)return
@@ -832,7 +804,7 @@ function routine(){
  if(panel==='fridge'&&pet.hidden)return
  updateMotion();activityFrame()
  if(pet.at==='sleep'&&!pet.move){snuggle();return}
- if(approachPlate()||pet.move)return
+ if(Npc.preempt()||pet.move)return
  if(panel||drag||(carry&&carry!=='glass'&&!g.refuses)||room.wet&&pet.at==='bath')return
  if(sleeping()){if(pet.at!=='sleep'&&t>=pet.nextAct){stopActivity();settle('sleep')}return}
 
