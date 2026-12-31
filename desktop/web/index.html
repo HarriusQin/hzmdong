@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="zh-Hans">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src 'self' data:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'; worker-src 'none'">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#bde8eb">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="format-detection" content="telephone=no">
+<link rel="icon" type="image/png" href="assets/icon-512.png">
+<link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+<title>一颗小冻 · 2.12.8</title>
+<meta name="referrer" content="no-referrer">
+<meta name="application-name" content="一颗小冻 · 2.12.8">
+<meta name="apple-mobile-web-app-title" content="一颗小冻 · 2.12.8">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<canvas id="sky"></canvas>
+
+<canvas id="home" width="664" height="504"></canvas>
+<main>
+<canvas id="paperView" width="464" height="400" hidden></canvas>
+<form id="name" autocomplete="off" hidden>
+<input id="given" spellcheck="false" autocomplete="off" autocapitalize="off" enterkeyhint="done" autocorrect="off" aria-label="名字的第一个字"><span>冻</span>
+<button type="button" id="boy" aria-label="男"></button><button type="button" id="girl" aria-label="女"></button><button id="ok" aria-label="确认"></button>
+</form>
+<div id="answer" hidden><span></span></div>
+</main>
+<canvas id="nameTag" hidden width="1" height="1" aria-hidden="true"></canvas>
+<script src="js/01-pixel-surface.js"></script>
+<script src="js/02-life-model.js"></script>
+<script src="js/03-pet-food-art.js"></script>
+<script src="js/04-room-furniture-art.js"></script>
+<script src="js/05-props-balcony-art.js"></script>
+<script src="js/06-light-fridge-paper.js"></script>
+<script src="js/07-audio.js"></script>
+<script src="js/08-runtime.js"></script>
+<script src="js/09-view-nametag.js"></script>
+<script src="js/10-layout-render.js"></script>
+<script src="js/11-actions.js"></script>
+<script src="js/12-study-gestures-mini.js"></script>
+<script src="js/13-main.js"></script>
+</body>
+</html>

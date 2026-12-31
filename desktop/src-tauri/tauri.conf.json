@@ -1,0 +1,39 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "一颗小冻",
+  "version": "2.12.8",
+  "identifier": "com.hzmdong.desktop",
+  "build": {
+    "frontendDist": "../web"
+  },
+  "app": {
+    "windows": [
+      {
+        "title": "一颗小冻",
+        "width": 1024,
+        "height": 768,
+        "minWidth": 480,
+        "minHeight": 360,
+        "resizable": true,
+        "center": true,
+        "backgroundColor": "#c3e9ea"
+      }
+    ],
+    "security": {
+      "csp": null
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": "all",
+    "category": "Game",
+    "shortDescription": "一颗小冻 · 桌面陪伴小游戏",
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ]
+  }
+}
