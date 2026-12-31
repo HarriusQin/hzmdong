@@ -51,7 +51,8 @@ function findChrome() {
     '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
     '/Applications/Chromium.app/Contents/MacOS/Chromium',
     '/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge',
-    '/usr/bin/google-chrome', '/usr/bin/chromium', '/usr/bin/chromium-browser'].filter(Boolean);
+    '/usr/bin/google-chrome', '/usr/bin/google-chrome-stable', '/opt/google/chrome/google-chrome',
+    '/usr/bin/chromium', '/usr/bin/chromium-browser'].filter(Boolean);
   const hit = list.find(p => fs.existsSync(p));
   if (!hit) throw new Error('Chrome not found; set CHROME=/path/to/chrome');
   return hit;
@@ -86,6 +87,7 @@ async function main() {
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'hzmdong-chrome-'));
   const chrome = spawn(findChrome(), [
     ...(HEADED ? [] : ['--headless=new']),
+    ...(process.env.CI ? ['--no-sandbox', '--disable-dev-shm-usage'] : []),
     `--remote-debugging-port=${debugPort}`, `--user-data-dir=${profile}`,
     '--no-first-run', '--no-default-browser-check', '--disable-extensions',
     '--mute-audio', '--hide-scrollbars', '--window-size=1100,860', 'about:blank',

@@ -133,6 +133,15 @@ npm run test:e2e                      # 无头运行；可用 -- --out DIR 指�
 
 `tests/e2e/browser-e2e.mjs` 不依赖 npm 包，直接用 Chrome DevTools Protocol 驱动本机 Chrome/Chromium（可用 `CHROME=/path/to/chrome` 指定）：启动内置静态服务器 → 用 `Input.dispatchMouseEvent`/`Input.dispatchKeyEvent`/`Input.insertText` 派发**受信任的真实鼠标/键盘输入**，走完 开冰箱 → 点托盘孵化 → 真 DOM 表单取名（输入/选性别/确认）→ 点小冻 → 开冰箱把食材拖到小冻身上喂食 → 把小冻拖进浴缸并点浴缸洗澡 → 拖调光旋钮 → 点日历并用 Esc 关闭 全流程，逐步断言游戏状态与刺激计数、收集控制台错误，并用 `Page.captureScreenshot` 存下各步截图（默认在临时目录，运行结束会打印路径）。
 
+### CI（GitHub Actions）
+
+仓库根目录的 `.github/workflows/ci.yml`（fork 的 `main` 分支）在 push / PR（`desktop/**` 或工作流变更）及手动触发时运行两个作业：
+
+- `node-tests`：Node 22 上跑 `node --test`（65 项）与 `tests/e2e/browser-e2e.mjs`（用 ubuntu-latest 预装的 Chrome 走 CDP 真实输入；`CI=true` 时自动附加 `--no-sandbox --disable-dev-shm-usage`），并把各步截图作为构建产物上传
+- `tauri-build`：安装 Tauri 2 的 Linux 依赖后跑 `cargo build --locked`，验证桌面壳可编译（仅编译，不打包）
+
+上游根目录的 `index.html`、`docs/` 等保持不变。
+
 ## 运行与构建
 
 环境：Node 不需要；需要 Rust 与 `cargo-tauri`（本次使用 cargo-tauri 2.11.4；`Cargo.toml` 写 tauri 2.11.3，由 Cargo 按 semver 解析为 2.13.1）。
